@@ -1,3 +1,4 @@
+import {withMaterialSale,withMaterialRefund} from './materials.mjs';
 import {businessDay} from './daily.mjs';
 import {refund} from './model.mjs';
 import {settleTicket} from './restaurant.mjs';
@@ -23,12 +24,12 @@ export function addCashMovement(db,{direction,amount,reason},now=Date.now()){
 export function settleInShift(db,ticket,key,parts){
  const shift=requireShift(db);
  if(db.settings.currency!==shift.currency)throw Error('The currency has changed. Close this shift before settling a sale.');
- const order=settleTicket(db,ticket,key,parts);order.shiftId=shift.id;order.currency=shift.currency;return order;
+ const order=withMaterialSale(db,ticket,()=>settleTicket(db,ticket,key,parts));order.shiftId=shift.id;order.currency=shift.currency;return order;
 }
 export function refundInShift(db,id,now=Date.now()){
  const shift=requireShift(db), order=db.orders.find(o=>o.id===id);
  if(order?.currency&&order.currency!==shift.currency)throw Error('Refund currency must match the current shift.');
- const result=refund(db,id,now);result.refundShiftId=shift.id;return result;
+ const result=withMaterialRefund(db,order,()=>refund(db,id,now));result.refundShiftId=shift.id;return result;
 }
 export function shiftReport(db,id){
  const shift=(db.shifts||[]).find(s=>s.id===id);if(!shift)throw Error('Shift not found.');
