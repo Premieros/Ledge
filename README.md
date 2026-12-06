@@ -20,3 +20,7 @@ GitHub Pages deployment: under repository **Settings → Pages**, select **GitHu
 ### Table transfer and split payments
 
 Hold the latest changes, then use **Move table** to move a dine-in ticket to an available table. Sent items retain their kitchen identities, notes and preparation status. Use **Split** to record equal shares or a custom cash portion plus card remainder. Splits settle one order, reduce stock once, and appear in the receipt and the Collections by payment method report. Payment processors are not connected.
+
+### Shifts, cash drawer and close reports
+
+Open **Shifts** before entering a payment at Register. Enter opening cash and cashier name; record cash in/out with a reason. X is an interim report. Close with the counted cash and a variance note when needed; the final Z report is saved as a snapshot and can be printed/exported. Sales and refunds go into the shift in which they are recorded, without recalculating a closed shift. The online simulation does not represent cash drawer activity. These are browser-local demonstration records, not audited production accounts.
