@@ -1,0 +1,7 @@
+/data/
+/dist/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+.env.*

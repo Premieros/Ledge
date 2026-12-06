@@ -1,0 +1,20 @@
+name: Verify shared kitchen pilot
+on:
+  push:
+    branches: [work/shared-kitchen-pilot]
+  pull_request:
+    branches: [work/restaurant-ui]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: |
+          node --check shared.mjs
+          node --check server/http.mjs
+          node --test

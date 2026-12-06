@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <title>Ledge | تشغيل مشترك</title>
+ <link rel="stylesheet" href="./shared.css">
+ <script type="module" src="./shared.mjs"></script>
+</head>
+<body>
+<header><strong>Ledge</strong><span>تجربة التشغيل المشترك</span><button id="logout" type="button" hidden>تسجيل الخروج</button></header>
+<main>
+ <p class="pilot-note">بيئة تجريبية مستقلة للكاشير والمطبخ فقط. لا تسجّل دفعًا فعليًا أو بيانات عملاء حقيقية هنا.</p>
+ <output id="notice" aria-live="polite"></output>
+ <section id="login-pane" class="panel">
+  <h1>دخول فريق المطعم</h1>
+  <form id="login">
+   <label>اسم المستخدم <input name="username" required autocomplete="username" maxlength="40" dir="ltr"></label>
+   <label>كلمة المرور <input name="password" type="password" required autocomplete="current-password" maxlength="200" dir="ltr"></label>
+   <button type="submit">دخول</button>
+  </form>
+ </section>
+ <section id="workspace" hidden>
+  <div class="title"><h1>لوحة الطلبات المشتركة</h1><span id="staff"></span><span id="live"></span></div>
+  <div class="columns">
+   <section class="panel" id="dispatch-pane" hidden>
+    <h2>إرسال للمطبخ</h2>
+    <form id="dispatch">
+     <label>نوع الخدمة <select name="type"><option value="dine_in">صالة</option><option value="takeaway">تيك أواي</option></select></label>
+     <label>الطاولة <select name="tableId"></select></label>
+     <div id="draft"></div>
+     <button type="button" id="add">إضافة صنف</button>
+     <button type="submit">إرسال الطلب</button>
+     <button type="button" id="retry" hidden>إعادة محاولة الإرسال المحفوظ</button>
+    </form>
+   </section>
+   <section class="panel" id="kitchen-pane">
+    <div class="title"><h2>طلبات المطبخ</h2><label>المحطة <select id="station"><option value="">الكل</option><option value="Kitchen">المطبخ</option><option value="Grill">الشواية</option><option value="Bar">المشروبات</option></select></label></div>
+    <div id="board"></div>
+   </section>
+  </div>
+  <section id="audit-pane" class="panel" hidden><div class="title"><h2>سجل الإجراءات</h2><button id="read-audit" type="button">تحديث السجل</button></div><div id="audit"></div></section>
+ </section>
+</main>
+</body></html>

@@ -48,3 +48,14 @@ This browser-local app implements selected function flows from the references, n
 ### Register presentation and Cairo typography
 
 The register layout uses independently built UI patterns from the Adminium POS reference: quick favorites, catalog tile pinning, card/compact density, and a persistent order ticket. Live operation counts are sourced from current demo tickets and the active drawer, not from the historical sales period. Changes animate only where values actually change, and all motion honors reduced-motion preferences. The locally served Arabic and Latin subsets of [Cairo](https://fonts.google.com/specimen/Cairo) are distributed with their [SIL Open Font License](fonts/OFL-Cairo.txt).
+
+## Shared kitchen pilot (separate from the GitHub Pages demo)
+
+The backend pilot is a standalone, single-venue Node.js 24 service. Its SQLite file is independent of the browser demo and of every Premier deployment. It currently shares **dispatch, kitchen progress, serving, and a manager audit view**, not payments, inventory, full table service, or real printers. Neither browser-local data nor accounts are migrated automatically.
+
+1. Keep a private account manifest outside the repository. Its format is an array of objects containing `login`, `label`, `role` (`register`, `kitchen` or `manager`) and `password`. Choose unique passwords of at least 12 characters.
+2. In this checkout run `node server/add-users.mjs < /path/to/private-accounts.json` to provision the test accounts. Set the same `LEDGE_DB` path for this command and the server if you want a different database file.
+3. Run `npm start` and open `http://127.0.0.1:4174/`. Use separate browser profiles for cashier and kitchen. On the cashier page add dishes and send; on the kitchen page start then mark ready; on cashier or manager mark served.
+4. To pilot from two physical devices, provide an independent HTTPS host/reverse proxy. Set `LEDGE_HTTPS=1` and `LEDGE_ORIGIN` to that exact HTTPS origin; forward only that origin to the local service, without opening the plain HTTP port to the public. The database requires a persistent, access-restricted directory. This branch does not configure hosting, credentials, backup schedules or production traffic.
+
+The server enforces actions by role, preserves an operation key in the same transaction as a write to deduplicate retries, and records status changes in a manager-only audit log. Run `node --test` for multi-session HTTP, restart, permission and duplicate-send checks. The board closes a kitchen work ticket when all items are served; this is **not financial settlement**.
