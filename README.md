@@ -44,3 +44,7 @@ Settings → Appearance → Interface language switches between English and Arab
 ### Remaining integration scope
 
 This browser-local app implements selected function flows from the references, not a copy of either repository. Separate production work remains for multi-device/authenticated operations and roles, real payments and printer endpoints, advanced modifiers/coursing, and the remaining Premier back-office screens (multi-branch supply, permissions, and financial accounts). No existing Premier production deployment or database is part of this project.
+
+### Register presentation and Cairo typography
+
+The register layout uses independently built UI patterns from the Adminium POS reference: quick favorites, catalog tile pinning, card/compact density, and a persistent order ticket. Live operation counts are sourced from current demo tickets and the active drawer, not from the historical sales period. Changes animate only where values actually change, and all motion honors reduced-motion preferences. The locally served Arabic and Latin subsets of [Cairo](https://fonts.google.com/specimen/Cairo) are distributed with their [SIL Open Font License](fonts/OFL-Cairo.txt).
