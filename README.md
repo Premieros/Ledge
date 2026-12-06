@@ -36,3 +36,11 @@ Open **Shifts** before entering a payment at Register. Enter opening cash and ca
 ### Language and inventory policy
 
 Settings → Appearance → Interface language switches between English and Arabic (right-to-left). Demo labels are localized; your own names and input values are not automatically translated. Settings → Sales and inventory → Allow sales when stock is depleted is off by default. Turning it on permits checkout below zero for both finished products and recipe ingredients; sales still record deductions and costs. Turning it off again blocks new sales with insufficient stock, while receipts and refunds can still reduce an existing shortage.
+
+### Reservations and table merge
+
+**Bookings** adds an in-house reservation list and walk-in waitlist. Table bookings reject overlapping time slots and seats above capacity. Seating opens the existing shared POS ticket; settling the bill completes linked arrivals. Empty seats can be released before ordering. **Merge tables** combines saved dine-in bills only when their discounts and item notes are compatible and the destination has capacity. It preserves kitchen line identifiers and preparation state. No guest messages or external booking requests are sent.
+
+### Remaining integration scope
+
+This browser-local app implements selected function flows from the references, not a copy of either repository. Separate production work remains for multi-device/authenticated operations and roles, real payments and printer endpoints, advanced modifiers/coursing, and the remaining Premier back-office screens (multi-branch supply, permissions, and financial accounts). No existing Premier production deployment or database is part of this project.

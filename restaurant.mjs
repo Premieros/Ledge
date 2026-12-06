@@ -1,3 +1,4 @@
+import {closeArrivals,transferArrivals} from './bookings.mjs';
 import {seed,sell,totals} from './model.mjs';
 export const areas=['Main room','Terrace','Private room'];
 export const menuCategories=['Starters','Mains','Desserts','Drinks'];
@@ -28,7 +29,7 @@ export function restaurantSeed(now=Date.now()){
 }
 export function tableState(db,t){
  const ticket=db.restaurant.drafts[t.id];
- if(!ticket||!Object.keys(ticket.cart).length)return t.reserved?'Reserved':'Available';
+ if(!ticket||!Object.keys(ticket.cart).length)return ticket?.seatedAt?'Occupied':t.reserved?'Reserved':'Available';
  const lines=Object.values(ticket.lines||{});
  if(lines.length&&lines.every(l=>l.state==='Served'))return 'Served';
  if(lines.some(l=>l.state==='Ready'))return 'Ready';
@@ -86,10 +87,37 @@ export function moveTableTicket(db,from,to,now=Date.now()){
  const draft=db.restaurant.drafts[from];
  if(!src||!dst||from===to||!draft||draft.service!=='dine_in')throw Error('Select another table for this saved dine-in ticket.');
  if(dst.reserved||db.restaurant.drafts[to])throw Error('Destination table is reserved or already has a ticket.');
+ if((draft.party||0)>dst.seats)throw Error('The destination table does not have enough seats for the party.');
  const updated={...structuredClone(draft),key:to,table:dst.name,updatedAt:now};
- db.restaurant.drafts[to]=updated;delete db.restaurant.drafts[from];
+ db.restaurant.drafts[to]=updated;delete db.restaurant.drafts[from];transferArrivals(db,updated.arrivalIds||[updated.arrivalId],to);
  (db.restaurant.transfers??=[]).unshift({from:src.name,to:dst.name,at:now,lines:Object.values(draft.lines||{}).length});
  return updated;
+}
+export function mergeTableTickets(db,from,to,now=Date.now()){
+ const ds=db.restaurant.drafts,source=ds[from],target=ds[to],table=db.restaurant.tables.find(t=>t.id===to);
+ if(from===to||!source||!target||!table||!db.restaurant.tables.some(t=>t.id===from)||source.service!=='dine_in'||target.service!=='dine_in')throw Error('Choose two saved dine-in tickets to merge.');
+ if(source.discount!==target.discount)throw Error('Match the discounts on the two tickets before merging.');
+ const cart={...target.cart},notes={...target.notes},lines={...target.lines};
+ const guests=(source.party||0)+(target.party||0);
+ if(guests>table.seats)throw Error('The destination table does not have enough seats for both parties.');
+ for(const [pid,qty] of Object.entries(source.cart)){
+  const product=db.products.find(p=>p.id===+pid);
+  if(!product)throw Error('A dish on the source ticket is no longer available.');
+  const total=(cart[pid]||0)+qty;
+  if(db.settings.allowNegativeStock!==true&&total>product.stock)throw Error('There is not enough stock to merge these tickets.');
+  if(notes[pid]&&source.notes?.[pid]&&notes[pid]!==source.notes[pid])throw Error('The same dish has different notes. Resolve the notes before merging.');
+  cart[pid]=total;notes[pid]??=source.notes?.[pid]||'';
+ }
+ for(const [id,line] of Object.entries(source.lines||{})){
+  if(lines[id])throw Error('A kitchen line already exists on the destination ticket.');
+  lines[id]=structuredClone(line);
+ }
+ const arrivalIds=[...new Set([...(source.arrivalIds||[]),...(target.arrivalIds||[]),source.arrivalId,target.arrivalId].filter(Boolean))];
+ const guestReferences=[...new Set([...(source.guestReferences||[]),...(target.guestReferences||[]),source.customer,target.customer].filter(Boolean))];
+ const merged={...target,cart,notes,lines,party:guests,arrivalIds,guestReferences,customer:target.customer||source.customer,updatedAt:now};
+ ds[to]=merged;delete ds[from];transferArrivals(db,arrivalIds,to);
+ (db.restaurant.transfers??=[]).unshift({kind:'merge',from:source.table,to:target.table,at:now,lines:Object.keys(source.lines||{}).length});
+ return structuredClone(merged);
 }
 export function settleTicket(db,ticket,key,parts){
  const saved=db.restaurant.drafts[key];
@@ -101,6 +129,7 @@ export function settleTicket(db,ticket,key,parts){
  if(!Array.isArray(payments)||!payments.length||payments.length>12||payments.some(p=>!p||!['Cash','Card'].includes(p.method)||!Number.isSafeInteger(p.amount)||p.amount<0||(payments.length>1&&p.amount===0))||payments.reduce((n,p)=>n+p.amount,0)!==expected)throw Error('Payment lines must add up to the exact ticket total.');
  const label=new Set(payments.map(p=>p.method)).size>1?'Mixed':payments[0].method;
  const order=sell(db,{...ticket,payment:label});order.service=ticket.service;order.table=saved?.table||db.restaurant.tables.find(t=>t.id===key)?.name||null;
+ order.guestReferences=saved?.guestReferences||[];closeArrivals(db,saved?.arrivalIds||(saved?.arrivalId?[saved.arrivalId]:[]),order);
  order.payments=payments.map(p=>({method:p.method,amount:p.amount}));
  order.lines.forEach(l=>{l.note=(ticket.notes||{})[l.id]||''});
  if(key){delete db.restaurant.drafts[key];const table=db.restaurant.tables.find(t=>t.id===key);if(table)table.reserved=false;}

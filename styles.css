@@ -118,3 +118,4 @@ dialog[open].leaving::backdrop{animation:ledge-fade .19s ease-in reverse both}
 @media(max-width:850px){[dir=rtl] .responsive-table td{text-align:right!important}}
 @media(max-width:760px){[dir=rtl] .rail{inset:auto 8px 8px}[dir=rtl] header,[dir=rtl] main{margin:0}[dir=rtl] .alerts{inset:60px 8px auto}[dir=rtl] .searchwrap input{padding-right:11px}[dir=rtl] .searchwrap{margin:0 auto 0 0}}
 .route-motion .motion-ar-title{animation:ledge-rise .44s var(--ledge-ease) both}
+.booking-stack{display:grid;gap:15px}.booking-stack td .btn{margin:2px}.booking-stack .tools h2{margin:0}
