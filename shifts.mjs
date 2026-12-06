@@ -1,3 +1,4 @@
+import {businessDay} from './daily.mjs';
 import {refund} from './model.mjs';
 import {settleTicket} from './restaurant.mjs';
 const assertAmount=(amount,positive=false)=>{if(!Number.isSafeInteger(amount)||amount<(positive?1:0))throw Error('Enter a valid monetary amount.');};
@@ -6,8 +7,10 @@ function requireShift(db){const shift=activeShift(db);if(!shift)throw Error('Ope
 export function openShift(db,{float,operator},now=Date.now()){
  assertAmount(float);const clean=String(operator||'').trim();if(!clean||clean.length>60)throw Error('Enter the cashier name (up to 60 characters).');
  if(activeShift(db))throw Error('A cashier shift is already open.');
+ const businessDate=businessDay(now);
+ if(db.dailyClosings?.[businessDate])throw Error('This business day has been closed. A new shift can start on the next business day.');
  const list=db.shifts??=[],id=(list[0]?.id??0)+1;
- const shift={id,operator:clean,currency:db.settings.currency,openedAt:now,float,closedAt:null,movements:[],snapshot:null};
+ const shift={id,businessDate,operator:clean,currency:db.settings.currency,openedAt:now,float,closedAt:null,movements:[],snapshot:null};
  list.unshift(shift);return shift;
 }
 export function addCashMovement(db,{direction,amount,reason},now=Date.now()){

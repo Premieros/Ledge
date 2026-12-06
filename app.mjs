@@ -1,3 +1,4 @@
+import {businessZone,businessDay,dailyDates,dailyReport,closeBusinessDay} from './daily.mjs';
 import {activeShift,openShift,addCashMovement,settleInShift,refundInShift,shiftReport,closeShift} from './shifts.mjs';
 import {areas,menuCategories,stations,serviceNames,restaurantSeed,tableState,holdTicket,advanceDish,settleTicket,equalShares,ticketTotal,moveTableTicket} from './restaurant.mjs';
 import {day,categories,suppliers,seed,totals,units,sell,refund,receivePO,metrics,filterOrders} from './model.mjs';
@@ -6,10 +7,10 @@ const $=(s,e=document)=>e.querySelector(s), app=$('#app'),panel=$('#panel'), not
 let db;try{db=JSON.parse(localStorage.getItem(key))||restaurantSeed()}catch{db=restaurantSeed()}
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
 let currentTicket=null, activeArea='', kitchenStation='', showHeld=false;
-let paymentDraft=null;
+let paymentDraft=null,daySelected=businessDay();
 const emptyTicket=()=>({category:'',search:'',cart:{},customer:'',discount:0,payment:'Card',service:'takeaway',notes:{}});
 const media=matchMedia('(prefers-color-scheme: dark)');let route,previous,paint='',motionHint='',closing,ticketFx,liveCount=0,filters={status:'',channel:'',search:'',sort:'date',asc:false},limit=25,stock={status:'',category:'',search:''},reg=emptyTicket(),reportWeeks=12,overviewDays=30,purchaseFilter='Open',undo=null,noticeTimer,dialogState,navKey=0;
-const nav=[['overview','Overview','grid'],['register','Register','bag'],['shifts','Shifts','receipt'],['floor','Floor','grid'],['kitchen','Kitchen','receipt'],['orders','Orders','receipt'],['products','Stock','cube'],['purchasing','Purchasing','truck'],['reports','Reports','chart'],['settings','Settings','settings']];
+const nav=[['overview','Overview','grid'],['register','Register','bag'],['shifts','Shifts','receipt'],['daily','Day close','chart'],['floor','Floor','grid'],['kitchen','Kitchen','receipt'],['orders','Orders','receipt'],['products','Stock','cube'],['purchasing','Purchasing','truck'],['reports','Reports','chart'],['settings','Settings','settings']];
 const paths={grid:'M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0h7v7h-7z',bag:'M3 8h18l-2 13H5L3 8zm5 0V6a4 4 0 0 1 8 0v2m-7 5h6',receipt:'M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6m-6 4h6m-6 4h4',cube:'M3 7l9-4 9 4v10l-9 4-9-4zm0 0 9 4 9-4m-9 4v10',truck:'M2 5h13v12H2zm13 4h4l3 4v4h-7M7 17a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm11 0a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',chart:'M3 21h18M6 17v-6m6 6V5m6 12V9',settings:'M12 3l3 2 3 .3.7 3L21 12l-2.3 3.7-.7 3-3 .3-3 2-3-2-3-.3-.7-3L3 12l2.3-3.7.7-3 3-.3zM15 12a3 3 0 1 0-6 0 3 3 0 0 0 6 0Z',search:'M10.5 3a7.5 7.5 0 1 0 0 15 7.5 7.5 0 0 0 0-15zM16 16l5 5',bell:'M10 21h4m-9-5h14l-2-3V9a5 5 0 0 0-10 0v4z',moon:'M20 15A8 8 0 0 1 9 4a9 9 0 1 0 11 11z',sun:'M12 2v3m0 14v3M2 12h3m14 0h3M12 7a5 5 0 1 0 0 10 5 5 0 0 0 0-10z',plus:'M12 5v14M5 12h14',download:'M12 3v12m-5-5 5 5 5-5M4 19h16',world:'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM3 12h18m-9-9c-5 4-5 14 0 18 5-4 5-14 0-18z',close:'M6 6l12 12M18 6 6 18',logo:'M3 19h18m-16-2V9a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v8m0-4h4a2 2 0 0 1 2 2v2'};
 const I=n=>'<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+paths[n]+'"/></svg>';
 const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])), number=x=>x.toLocaleString('en-US'), money=(x,whole=false,currency=db.settings.currency)=>new Intl.NumberFormat('en-US',{style:'currency',currency,...(whole?{maximumFractionDigits:0}:{})}).format(x/100), sum=(arr,fn)=>arr.reduce((a,o)=>a+fn(o),0), initials=x=>x.split(' ').slice(0,2).map(y=>y[0]).join('').toUpperCase(), today=(time,now=Date.now())=>new Date(time).toDateString()===new Date(now).toDateString(), when=t=>{let d=new Date(t);return (today(t)?'Today':today(t,Date.now()-day)?'Yesterday':d.toLocaleDateString('en-US',{month:'short',day:'numeric'}))+', '+d.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})};
@@ -84,7 +85,7 @@ function renderPage(){
  const oldMetrics=[...root.querySelectorAll('.card strong')].map(el=>$('.sr-only',el)?.textContent??el.textContent);
  const oldBars=[...root.querySelectorAll('.bar')].map(el=>el.style.height);
  root.classList.remove('route-motion');
- root.innerHTML=({overview,register,shifts,floor,kitchen,orders,products,purchasing,reports,settings}[route]||orders)();
+ root.innerHTML=({overview,register,shifts,daily,floor,kitchen,orders,products,purchasing,reports,settings}[route]||orders)();
  prepareResponsive(root);
  if(!reduce.matches){
   if(onEntry)animateRoute(root);
@@ -142,11 +143,38 @@ function registerShiftStatus(){
 function shifts(){
  const a=activeShift(db), recent=(db.shifts||[]).filter(x=>x.closedAt!=null);
  const r=a?shiftReport(db,a.id):null;
- return intro('Finance','Shifts & cash drawer','Opening float, cash movements, cash count and printable settlement.',a?btn('Interim X report','shift-report','',null,a.id)+btn('Close shift','close-shift','primary'):btn('Open shift','open-shift','lime','plus'))+
+ return intro('Finance','Shifts & cash drawer','Opening float, cash movements, cash count and printable settlement.',link('Daily close','daily')+(a?btn('Interim X report','shift-report','',null,a.id)+btn('Close shift','close-shift','primary'):btn('Open shift','open-shift','lime','plus')))+
  (r?cards([['Opening float',money(r.float,false,r.currency),e(a.operator)+' · '+when(a.openedAt)],['Cash collected',money(r.cash-r.refCash,false,r.currency),'After refunds'],['Card collected',money(r.card-r.refCard,false,r.currency),'After refunds'],['Expected cash',money(r.expectedCash,false,r.currency),'Includes float and drawer movements']])+
  '<section class="surface panelpad collection-panel"><div class="row"><h2>Cash movements</h2>'+btn('Cash in','cash-move','','plus','in')+btn('Cash out','cash-move','',null,'out')+'</div>'+
  (a.movements.map(m=>'<div class="line"><span>'+e(m.reason)+'<br><small>'+when(m.at)+'</small></span><b>'+(m.direction==='in'?'+':'−')+money(m.amount,false,a.currency)+'</b></div>').join('')||'<p class="muted">No drawer movements yet.</p>')+'</section>':'<section class="surface panelpad collection-panel"><h2>No open shift</h2><p class="muted">Open a shift to record sales, refunds, and cash movements.</p></section>')+
  '<section class="surface"><div class="tools"><h2>Closed shifts</h2></div>'+table(['Shift','Cashier','Closed','Expected','Counted','Variance','Report'],recent.map(x=>{const z=x.snapshot;return '<tr><td>#'+x.id+'</td><td>'+e(x.operator)+'</td><td>'+when(x.closedAt)+'</td><td>'+money(z.expectedCash,false,z.currency)+'</td><td>'+money(z.counted,false,z.currency)+'</td><td>'+money(z.variance,false,z.currency)+'</td><td>'+btn('View Z report','shift-report','',null,x.id)+'</td></tr>'}).join('')||empty('No shifts have been closed.',7),'Closed shifts')+'</section>';
+}
+function dailyTotals(report){
+ return report.totals.map(c=>{
+  const m=n=>money(n,false,c.currency);
+  const pairs=[['Shifts',c.shiftCount],['Sales',c.orders],['Refunds',c.refundCount],['Cash sales',m(c.cash)],['Card sales',m(c.card)],['Cash refunds',m(c.refCash)],['Card refunds',m(c.refCard)],['Net collections',m(c.net)],['Opening floats',m(c.float)],['Cash in',m(c.paidIn)],['Cash out',m(c.paidOut)],['Expected cash',m(c.expectedCash)],['Counted cash',m(c.counted)],['Cash variance',m(c.variance)]];
+  return '<section class="daily-summary"><h3>'+e(c.currency)+'</h3><dl class="summary">'+pairs.map(([k,v])=>'<dt>'+k+'</dt><dd>'+v+'</dd>').join('')+'</dl>'+
+  (Object.keys(c.channels).length?'<h4>Gross received by order type</h4><dl class="summary">'+Object.entries(c.channels).map(([key,x])=>'<dt>'+e(serviceNames[key]||key)+'</dt><dd>'+m(x)+'</dd>').join('')+'</dl>':'')+'</section>'
+ }).join('');
+}
+function daily(){
+ const report=dailyReport(db,daySelected), saved=report.closedAt!=null;
+ const action=saved?btn('View saved report','day-report','primary')+btn('Export CSV','day-export','','download'):report.pending===0&&report.shiftRows.length?btn('Close this day','day-close','primary'):'';
+ return intro('Finance','Daily close','Business date follows the Cairo time zone. Sales stay with the date the shift was opened.',link('Shifts','shifts')+action)+
+ '<section class="surface panelpad collection-panel"><div class="row"><label for="business-day">Business date</label><select id="business-day">'+opts(dailyDates(db),daySelected)+'</select>'+status(saved?'Completed':report.pending?'Open shifts':'Draft')+'</div>'+
+ (saved?'<p class="muted">Saved by '+e(report.closedBy)+' · '+when(report.closedAt)+'. This report will not change.</p>':report.pending?'<p class="muted">'+report.pending+' unfinished shift'+(report.pending===1?'':'s')+'; totals below include only closed shifts. Close the remaining shifts before finalizing.</p>':'<p class="muted">Review the saved shift reports before closing this business date. Drawer figures are sums across the included shifts.</p>')+
+ (report.totals.length?'<div class="daily-grid">'+dailyTotals(report)+'</div>':'<p class="empty">No closed shifts for this date.</p>')+'</section>'+
+ '<section class="surface"><div class="tools"><h2>Included shifts</h2></div>'+table(['Shift','Cashier','Closed','Currency','Net collections','Expected','Counted','Variance'],report.shiftRows.map(x=>'<tr><td><button type="button" class="link" data-act="shift-report" data-value="'+x.id+'">#'+x.id+'</button></td><td>'+e(x.operator)+'</td><td>'+when(x.endedAt)+'</td><td>'+e(x.currency)+'</td><td>'+money(x.net,false,x.currency)+'</td><td>'+money(x.expected,false,x.currency)+'</td><td>'+money(x.counted,false,x.currency)+'</td><td>'+money(x.variance,false,x.currency)+'</td></tr>').join('')||empty('No shifts are included yet.',8),'Included shifts')+'</section>';
+}
+function showDayReport(date){
+ const r=dailyReport(db,date);
+ if(r.closedAt==null)return;
+ show('Daily close · '+e(date),'<div class="receipt"><p>Saved by '+e(r.closedBy)+' · '+when(r.closedAt)+' · '+e(businessZone)+'</p>'+dailyTotals(r)+(r.note?'<p>'+e(r.note)+'</p>':'')+'</div><div class="dialog-actions">'+btn('Print','do-print','lime')+btn('Export CSV','day-export','','download')+'</div>');
+}
+function exportDaily(){
+ const r=dailyReport(db,daySelected);if(r.closedAt==null){notify('Close the business day before exporting the final report.');return}
+ const values=[['Business date','Currency','Shifts','Sales','Refunds','Cash sales','Card sales','Cash refunds','Card refunds','Cash in','Cash out','Expected cash','Counted cash','Cash variance','Net collections'],...r.totals.map(c=>[r.date,c.currency,c.shiftCount,c.orders,c.refundCount,...[c.cash,c.card,c.refCash,c.refCard,c.paidIn,c.paidOut,c.expectedCash,c.counted,c.variance,c.net].map(n=>(n/100).toFixed(2))])];
+ download('daily-close-'+r.date+'.csv','\ufeff'+values.map(row=>row.join(',')).join('\r\n'),'text/csv;charset=utf-8');
 }
 function showShiftForm(type,value){
  const a=activeShift(db), cash=field('amount',type==='open-shift'?'Opening cash':type==='close-shift'?'Counted cash':'Amount','text',type==='open-shift'?'0.00':'','required inputmode="decimal" maxlength="14"');
@@ -284,6 +312,9 @@ function run(action,v){const id=+v;switch(action){
  case'payment':reg.payment=v;renderPage();break;
  case'open-shift':case'cash-move':case'close-shift':showShiftForm(action,v);break;
  case'shift-report':showShiftReport(id);break;
+ case'day-report':showDayReport(daySelected);break;
+ case'day-export':exportDaily();break;
+ case'day-close':show('Close '+e(daySelected),' <p class="muted">This saves the day’s figures and prevents another shift from opening for that business date.</p><form class="form" id="panel-form">'+field('operator','Closed by','text','','required maxlength="60"')+field('note','Note (required if cash differs)','text','','maxlength="120"')+'<div class="wide dialog-actions">'+btn('Cancel','close')+'<button class="btn lime">Confirm day close</button></div></form>',false,{type:'close-day',date:daySelected});break;
  case'shift-export':{const report=shiftReport(db,id);download('shift-'+id+'.json',JSON.stringify(report,null,2),'application/json');break;}
  case'charge':if(!activeShift(db))showShiftForm('open-shift');else finishSale();break;
  case'split-payment':if(!activeShift(db))showShiftForm('open-shift');else splitPanel(true);break;
@@ -321,8 +352,12 @@ function run(action,v){const id=+v;switch(action){
 }}
 document.addEventListener('click',ev=>{const el=ev.target.closest('[data-act]');if(el){ev.preventDefault();run(el.dataset.act,el.dataset.value||'');return}const a=ev.target.closest('a[href^="#"]');if(a&&a.closest('#results,#alerts')){$('#results').hidden=true;$('#alerts').hidden=true;$('#global').value=''}if(!ev.target.closest('.searchwrap'))$('#results').hidden=true;if(!ev.target.closest('.alerts,[data-act=alerts]')){$('#alerts').hidden=true;$('[data-act=alerts]').setAttribute('aria-expanded','false')}});
 document.addEventListener('input',ev=>{const x=ev.target;switch(x.id){case'global':globalSearch(x.value);break;case'order-search':filters.search=x.value;limit=25;renderPage();break;case'stock-search':stock.search=x.value;renderPage();break;case'register-search':reg.search=x.value;renderPage();break;case'customer':reg.customer=x.value;break;default:if(dialogState?.type==='split-payment'&&x.name==='cash'){paymentDraft.cash=x.value;const m=/^\d+(?:\.\d{1,2})?$/.test(x.value)?Math.round(Number(x.value)*100):NaN;const el=$('#split-card-amount');if(el)el.textContent=m>0&&m<dialogState.total?money(dialogState.total-m):'—';}if(x.form?.id==='panel-form'&&dialogState?.type==='new-po')$('#po-preview').textContent=money(sum(db.products,p=>p.cost*(Number(x.form.elements['p'+p.id].value)||0)));}});
-document.addEventListener('change',ev=>{const x=ev.target;switch(x.id){case'channel':filters.channel=x.value;limit=25;renderPage();break;case'stock-category':stock.category=x.value;renderPage();break;case'accent':if(/^#[a-f0-9]{6}$/i.test(x.value))change(()=>db.settings.accent=x.value);break;case'live-setting':change(()=>db.settings.live=x.checked);break;default:if(dialogState?.type==='split-payment'&&x.name.startsWith('method'))paymentDraft.methods[Number(x.name.slice(6))]=x.value;}});
+document.addEventListener('change',ev=>{const x=ev.target;switch(x.id){case'channel':filters.channel=x.value;limit=25;renderPage();break;case'stock-category':stock.category=x.value;renderPage();break;case'accent':if(/^#[a-f0-9]{6}$/i.test(x.value))change(()=>db.settings.accent=x.value);break;case'live-setting':change(()=>db.settings.live=x.checked);break;case'business-day':daySelected=x.value;renderPage();break;default:if(dialogState?.type==='split-payment'&&x.name.startsWith('method'))paymentDraft.methods[Number(x.name.slice(6))]=x.value;}});
 document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target, data=new FormData(f), n=name=>Number(data.get(name)), s=name=>String(data.get(name)||'').trim();if(f.id==='shop-form'){if(activeShift(db)&&s('currency')!==db.settings.currency){notify('Close the active shift before changing currency.');return}if(!s('name')||!s('location')){notify('Enter a shop name and location.');return}change(()=>Object.assign(db.settings,{name:s('name'),location:s('location'),currency:s('currency'),tax:n('tax'),goal:n('goal')}),'Shop settings saved');return}if(f.id!=='panel-form'||!dialogState)return;const {type,id}=dialogState;
+ if(type==='close-day'){
+  const date=dialogState.date, closed=change(()=>closeBusinessDay(db,date,{operator:s('operator'),note:s('note')}),'Business day closed');
+  if(closed)showDayReport(date);return;
+ }
  if(['open-shift','cash-move','close-shift'].includes(type)){
   const raw=s('amount'),cents=/^\d+(?:\.\d{1,2})?$/.test(raw)?Math.round(Number(raw)*100):NaN;
   if(!Number.isSafeInteger(cents)){notify('Enter an amount with up to two decimal places.');return}

@@ -24,3 +24,7 @@ Hold the latest changes, then use **Move table** to move a dine-in ticket to an 
 ### Shifts, cash drawer and close reports
 
 Open **Shifts** before entering a payment at Register. Enter opening cash and cashier name; record cash in/out with a reason. X is an interim report. Close with the counted cash and a variance note when needed; the final Z report is saved as a snapshot and can be printed/exported. Sales and refunds go into the shift in which they are recorded, without recalculating a closed shift. The online simulation does not represent cash drawer activity. These are browser-local demonstration records, not audited production accounts.
+
+### Daily close
+
+**Day close** collects only saved shift snapshots by their opening date (Africa/Cairo). It blocks final closure until all shifts for the selected day are closed. Cash and card, refunds, counted and expected cash, and cash variance are grouped by currency. Drawer totals shown are sums across shifts, not one physical end-of-day drawer balance. The final daily snapshot is immutable through the app and has printable and CSV versions. A finalized day cannot accept a new shift. This remains a browser-local demo.
