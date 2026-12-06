@@ -60,3 +60,9 @@ The single-venue Node.js 24 pilot runs against the dedicated **Ledge** Supabase 
 5. For an offline developer demo only, explicitly set `LEDGE_LOCAL_SQLITE=1` on both commands above (optional `LEDGE_DB` path). With neither database setting, the server refuses to start rather than silently saving to a local file.
 
 Run `npm test` for the default offline suite. CI also runs the same HTTP flow against a clean PostgreSQL 17 instance under the restricted runtime role. The board closes a kitchen ticket once all lines are served; that is **not financial settlement**.
+
+### Independent Cloudflare pilot build
+
+`npm run build:worker` creates the single-module artifact `dist/ledge-worker.mjs`. For the dedicated pilot Worker, use Node compatibility and bind a separate Hyperdrive configuration as `LEDGE_DB`. Point it only to the Ledge Supabase project using the restricted database login and disable Hyperdrive query caching so a newly sent order is visible across devices. Do not reuse a production Worker or pass a database password to the frontend.
+
+To activate staff, store `LEDGE_SETUP` as a **Worker secret**, a JSON object with an expiration in epoch milliseconds and three independently generated random invitation secrets keyed by `manager`, `register`, and `kitchen`. Share each invitation privately as `/setup.html#role=<role>&invite=<token>`. After the staff member picks a password, that role’s invitation cannot change the existing account. Remove the setup secret after enrollment. Never commit or log either kind of secret.

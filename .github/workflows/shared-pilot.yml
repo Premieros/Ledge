@@ -46,3 +46,10 @@ jobs:
           node --check shared.mjs
           node --check server/http.mjs
           npm test
+      - name: Build the Worker and verify the HTTPS request adapter
+        env:
+          LEDGE_TEST_DATABASE_URL: postgresql://ledge_runtime:disposable-ci-ledger@127.0.0.1:5432/postgres
+        run: |
+          npm run build:worker
+          LEDGE_WORKER_BUILD_MODE=node-test npm run build:worker
+          node worker/verify-pilot.mjs

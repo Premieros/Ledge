@@ -7,9 +7,13 @@
   },
   "scripts": {
     "start": "node server/http.mjs",
-    "test": "node --test"
+    "test": "node --test",
+    "build:worker": "node worker/build.mjs"
   },
   "dependencies": {
     "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }
