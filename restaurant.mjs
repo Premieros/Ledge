@@ -48,10 +48,10 @@ export function holdTicket(db,ticket,key,send=false,now=Date.now()){
  }
  for(const [pid,qty] of Object.entries(ticket.cart)){
   const p=db.products.find(x=>x.id===+pid);
-  if(!Number.isInteger(qty)||qty<1||!p||qty>p.stock)throw Error('Not enough stock to hold this ticket.');
+  if(!Number.isInteger(qty)||qty<1||!p||(db.settings.allowNegativeStock!==true&&qty>p.stock))throw Error('Not enough stock to hold this ticket.');
  }
  for(const [pid,qty] of Object.entries(ticket.cart)){
-  const p=db.products.find(x=>x.id===+pid);if(!Number.isInteger(qty)||qty<1||!p||qty>p.stock)throw Error('Not enough stock to hold this ticket.');
+  const p=db.products.find(x=>x.id===+pid);if(!Number.isInteger(qty)||qty<1||!p||(db.settings.allowNegativeStock!==true&&qty>p.stock))throw Error('Not enough stock to hold this ticket.');
   const previous=Object.values(lines).filter(l=>l.pid===+pid).reduce((n,l)=>n+l.qty,0);
   if(qty<previous)throw Error('Sent dishes cannot be removed from the ticket here.');
   const extra=qty-previous;
@@ -71,7 +71,7 @@ export function advanceDish(db,key,token){
 export function ticketTotal(db,ticket){
  const lines=Object.entries(ticket.cart).map(([pid,qty])=>{
   const product=db.products.find(p=>p.id===+pid);
-  if(!product||!Number.isInteger(qty)||qty<1||qty>product.stock)throw Error('Check item availability before payment.');
+  if(!product||!Number.isInteger(qty)||qty<1||(db.settings.allowNegativeStock!==true&&qty>product.stock))throw Error('Check item availability before payment.');
   return {...product,qty};
  });
  return totals(lines,ticket.discount,db.settings.tax).total;

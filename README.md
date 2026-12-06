@@ -32,3 +32,7 @@ Open **Shifts** before entering a payment at Register. Enter opening cash and ca
 ### Raw materials and recipes
 
 **Materials** maintains balances and last published purchase prices. **Recipes** sets base quantity per serving. Sales check both existing product stock and recipe material availability, then persist ingredient snapshots. Returns restore recorded ingredient quantities at the original cost, never at the latest price. **Consumption** reports only recorded sale/return movements for the selected Cairo calendar dates and separates currencies; historical sample tickets without a snapshot are not silently estimated. Raw-material quantities are integers (grams, millilitres, pieces); costs use integer cents and price-per-kg/litre/piece. Browser-local demo only.
+
+### Language and inventory policy
+
+Settings → Appearance → Interface language switches between English and Arabic (right-to-left). Demo labels are localized; your own names and input values are not automatically translated. Settings → Sales and inventory → Allow sales when stock is depleted is off by default. Turning it on permits checkout below zero for both finished products and recipe ingredients; sales still record deductions and costs. Turning it off again blocks new sales with insufficient stock, while receipts and refunds can still reduce an existing shortage.

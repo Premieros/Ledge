@@ -29,7 +29,7 @@ export function addMaterial(db,{name,unit,quantity,price},at=Date.now()){
 }
 export function receiveMaterial(db,id,{quantity,price,reference},at=Date.now()){
  const ledger=initializeMaterials(db),m=ledger.items.find(i=>i.id===id);
- if(!m||!requiredInt(quantity,1)||!requiredInt(price,0,1e7)||!requiredInt(m.quantity+quantity,0))throw Error('Enter a valid received quantity and price.');
+ if(!m||!requiredInt(quantity,1)||!requiredInt(price,0,1e7)||!requiredInt(m.quantity+quantity,-1e8))throw Error('Enter a valid received quantity and price.');
  m.quantity+=quantity;m.price=price;m.currency=db.settings.currency;
  ledger.movements.unshift({kind:'receipt',id:m.id,name:m.name,unit:m.unit,qty:quantity,cost:Math.round(quantity*price/m.basis),currency:m.currency,reference:String(reference||'').trim().slice(0,80),at});return m;
 }
@@ -62,7 +62,7 @@ function planSale(db,ticket){
  }
  for(const a of combined.values()){
   const m=ledger.items.find(i=>i.id===a.id);
-  if(m.quantity<a.qty)throw Error('Not enough '+m.name+' for this recipe.');
+  if(db.settings.allowNegativeStock!==true&&m.quantity<a.qty)throw Error('Not enough '+m.name+' for this recipe.');
  }
  return {ledger,combined:[...combined.values()],lineCosts};
 }
@@ -82,7 +82,7 @@ export function withMaterialSale(db,ticket,complete){
 }
 export function withMaterialRefund(db,order,complete){
  const ledger=initializeMaterials(db),recorded=order?.materialConsumption||[];
- for(const r of recorded){const m=ledger.items.find(x=>x.id===r.id);if(!m||!requiredInt(m.quantity+r.qty,0))throw Error('A material return cannot be recorded.');}
+ for(const r of recorded){const m=ledger.items.find(x=>x.id===r.id);if(!m||!requiredInt(m.quantity+r.qty,-1e8))throw Error('A material return cannot be recorded.');}
  const result=complete();
  for(const a of recorded){
   ledger.items.find(m=>m.id===a.id).quantity+=a.qty;

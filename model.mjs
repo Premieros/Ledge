@@ -23,7 +23,7 @@ export function totals(lines,discount,tax){
 }
 export function seed(now=Date.now()){
  const products=catalogue.map(([name,variant,category,price,cost,stock,reorder,icon],i)=>({id:i+1,sku:'LDG-'+(101+i),name,variant,category,price,cost,stock,reorder,icon,supplier:suppliers[i%4]}));
- const settings={name:'Alder & Ash',location:'Main Street',currency:'USD',tax:8.5,goal:4500,theme:'system',accent:'#c7f149',live:false};
+ const settings={name:'Alder & Ash',location:'Main Street',currency:'USD',tax:8.5,goal:4500,theme:'system',accent:'#c7f149',live:false,language:'en',allowNegativeStock:false};
  const orders=Array.from({length:420},(_,i)=>{
   const p=products[[3,0,2,2,1,5,4,9,11,6,10,8][i%12]];
   const channel=i%5===1?'Online':'In store',status=i%19===12?'Refunded':channel==='Online'&&i<42?'To ship':'Completed';
@@ -35,7 +35,7 @@ export function seed(now=Date.now()){
 export function sell(db,{cart,discount=0,customer='Walk-in',payment='Cash',channel='In store'},now=Date.now()){
  const lines=Object.entries(cart).map(([id,qty])=>{
   const p=db.products.find(x=>x.id===+id);
-  if(!p||!Number.isInteger(qty)||qty<1||qty>p.stock)throw Error('There is not enough stock for this ticket.');
+  if(!p||!Number.isInteger(qty)||qty<1||(db.settings.allowNegativeStock!==true&&qty>p.stock))throw Error('There is not enough stock for this ticket.');
   return {...p,qty};
  });
  if(!lines.length)throw Error('Add a product to the ticket first.');

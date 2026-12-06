@@ -91,3 +91,30 @@ dialog[open].leaving::backdrop{animation:ledge-fade .19s ease-in reverse both}
 .split-row{display:grid;grid-template-columns:1fr 1fr minmax(74px,1fr);align-items:center;gap:8px;padding:9px 0;border-bottom:1px solid var(--border);min-width:0}.split-row label{display:grid;gap:3px;font-size:12px;color:var(--muted)}.split-row :is(input,select){width:100%}.payment-lines{margin:12px 0}.collection-panel{margin-bottom:15px}.ticket-ops{flex-wrap:wrap}
 .shift-banner{margin-bottom:14px}.shift-banner .btn{margin-inline-start:auto}.shift-banner strong{font-size:13px}.navlink{min-height:56px}@media(max-width:760px){.navlink,.navlink.settings{min-height:46px;flex-basis:46px}.shift-banner .btn{margin-inline-start:0}.rail{gap:1px}}
 .daily-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(250px,100%),1fr));gap:12px}.daily-summary{padding:14px;background:var(--bg);border-radius:14px;border:1px solid var(--border);margin-top:12px}.daily-summary h3,.daily-summary h4{margin:0}.daily-summary dd{font-variant-numeric:tabular-nums}
+[dir=rtl]{font-family:Tahoma,"Segoe UI",system-ui,sans-serif}
+[dir=rtl] .rail{inset:16px 16px 16px auto}
+[dir=rtl] header,[dir=rtl] main{margin-left:0;margin-right:107px}
+[dir=rtl] .head-actions,[dir=rtl] .tools input[type=search]{margin-left:0;margin-right:auto}
+[dir=rtl] .searchwrap{margin:0 10px 0 auto}
+[dir=rtl] .searchwrap input{padding-left:13px;padding-right:42px;text-align:right}
+[dir=rtl] .searchwrap>.icon{left:auto;right:15px}
+[dir=rtl] .searchwrap kbd{right:auto;left:13px}
+[dir=rtl] .alerts{right:auto;left:100px}
+[dir=rtl] .bubble{right:auto;left:7px}
+[dir=rtl] table,[dir=rtl] .product{text-align:right}
+[dir=rtl] td:last-child,[dir=rtl] th:last-child,[dir=rtl] dl.summary dd{text-align:left}
+[dir=rtl] .itemstack .thumb+.thumb{margin-left:0;margin-right:-9px}
+[dir=rtl] .close{right:auto;left:15px}
+[dir=rtl] dialog h2{padding-right:0;padding-left:43px}
+[dir=rtl] dialog.drawer{inset:11px auto 11px 11px}
+[dir=rtl] dialog[open].drawer{animation-name:ledge-rtl-drawer}
+[dir=rtl] dialog[open].leaving.drawer{animation-name:ledge-rtl-drawer}
+[dir=rtl] .timeline{border-left:0;border-right:2px solid var(--border);padding-left:0;padding-right:17px}
+[dir=rtl] .motion-glyph{display:inline-block;unicode-bidi:isolate}
+[dir=rtl] h1,[dir=rtl] h2,[dir=rtl] .wordmark{letter-spacing:normal}
+[dir=rtl] .donut-labels i,[dir=rtl] .trend figcaption i{margin-right:0;margin-left:5px}
+.setting-toggle{display:flex;gap:10px;align-items:center;line-height:1.6}.setting-toggle input{width:20px;height:20px;flex:none;accent-color:#75a511}
+@keyframes ledge-rtl-drawer{from{opacity:.35;transform:translateX(max(-110px,-20vw))}to{opacity:1;transform:none}}
+@media(max-width:850px){[dir=rtl] .responsive-table td{text-align:right!important}}
+@media(max-width:760px){[dir=rtl] .rail{inset:auto 8px 8px}[dir=rtl] header,[dir=rtl] main{margin:0}[dir=rtl] .alerts{inset:60px 8px auto}[dir=rtl] .searchwrap input{padding-right:11px}[dir=rtl] .searchwrap{margin:0 auto 0 0}}
+.route-motion .motion-ar-title{animation:ledge-rise .44s var(--ledge-ease) both}
