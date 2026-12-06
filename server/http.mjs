@@ -30,9 +30,9 @@ async function body(req){
  for await(const chunk of req){size+=chunk.length;if(size>32768)throw bad(413,'Request is too large.');chunks.push(chunk);}
  try{const v=JSON.parse(Buffer.concat(chunks).toString('utf8'));if(!v||typeof v!=='object'||Array.isArray(v))throw Error();return v;}catch{throw bad(400,'Invalid JSON object.')}
 }
-export function createLedgeServer({filename,origin='',secureCookies=false,now}={}){
+export function createLedgeServer({filename,origin='',secureCookies=false,now,connection,caFile,allowLocalTest=false}={}){
  if(secureCookies&&!/^https:\/\//.test(origin))throw Error('Configure the public HTTPS origin when secure cookies are enabled.');
- const store=createStore(filename||'./data/ledge-pilot.sqlite',{now});
+ const store=createStore(filename||'./data/ledge-pilot.sqlite',{now,connection,caFile,allowLocalTest});
  const server=createServer({requestTimeout:10000,headersTimeout:7000,maxHeaderSize:8192},async (req,res)=>{
   const method=req.method;
   try{
@@ -49,22 +49,22 @@ export function createLedgeServer({filename,origin='',secureCookies=false,now}={
     if((browserOrigin&&browserOrigin!==expected)||req.headers['sec-fetch-site']==='cross-site')throw bad(403,'Cross-site request not allowed.');
    }
    if(method==='POST'&&path==='/api/session'){
-    const b=await body(req),s=store.authenticate(b.username,b.password,req.socket.remoteAddress);
-    const old=opaque(req);if(old)store.endSession(old);
+    const b=await body(req),s=await store.authenticate(b.username,b.password,req.socket.remoteAddress);
+    const old=opaque(req);if(old)await store.endSession(old);
     reply(res,200,{user:s.user},{'Set-Cookie':cookie(s.token,8*3600,secureCookies)});return;
    }
-   const session=opaque(req),user=store.actor(session);
+   const session=opaque(req),user=await store.actor(session);
    if(!user)throw bad(401,'Sign in first.');
    if(method==='POST'&&path==='/api/sign-out'){
-    await body(req);store.endSession(session);reply(res,200,{ok:true},{'Set-Cookie':cookie('',0,secureCookies)});return;
+    await body(req);await store.endSession(session);reply(res,200,{ok:true},{'Set-Cookie':cookie('',0,secureCookies)});return;
    }
    if(method==='GET'&&path==='/api/board'){
-    const snapshot=store.board(user),etag='"'+snapshot.rev+'-'+user.role+'"';
+    const snapshot=await store.board(user),etag='"'+snapshot.rev+'-'+user.role+'"';
     if(req.headers['if-none-match']===etag){reply(res,304,null,{ETag:etag});return}
     reply(res,200,snapshot,{ETag:etag});return;
    }
-   if(method==='GET'&&path==='/api/audit'){reply(res,200,{entries:store.audit(user)});return;}
-   if(method==='POST'&&path==='/api/commands'){const cmd=await body(req);reply(res,200,store.command(user,cmd));return;}
+   if(method==='GET'&&path==='/api/audit'){reply(res,200,{entries:await store.audit(user)});return;}
+   if(method==='POST'&&path==='/api/commands'){const cmd=await body(req);reply(res,200,await store.command(user,cmd));return;}
    throw bad(404,'Not found.');
   }catch(err){if(!res.headersSent)reply(res,err instanceof BadRequest?err.status:500,{error:err instanceof BadRequest?err.message:'Unable to complete the request.'});else res.end();}
  });
@@ -76,8 +76,12 @@ if(process.argv[1]&&fileURLToPath(import.meta.url)===process.argv[1]){
  const secure=process.env.LEDGE_HTTPS==='1',origin=process.env.LEDGE_ORIGIN||'';
  const host=process.env.LEDGE_HOST||'127.0.0.1', port=Number(process.env.PORT||4174);
  if(!['127.0.0.1','::1','localhost'].includes(host)&&!secure)throw Error('Use HTTPS behind a trusted reverse proxy before exposing the pilot outside localhost.');
- const {server,store}=createLedgeServer({filename,secureCookies:secure,origin});
+ const connection=process.env.LEDGE_DATABASE_URL;
+ if(!connection&&process.env.LEDGE_LOCAL_SQLITE!=='1')throw Error('Set LEDGE_DATABASE_URL for Ledge Supabase, or explicitly select LEDGE_LOCAL_SQLITE=1 for a local-only demo.');
+ if(!connection&&!['127.0.0.1','::1','localhost'].includes(host))throw Error('SQLite is local-only.');
+ const {server,store}=createLedgeServer({filename,secureCookies:secure,origin,connection,caFile:process.env.LEDGE_DB_CA_FILE});
+ try{await store.check();}catch{await store.close();throw Error('Ledge database is unavailable or its schema has not been applied.');}
  server.listen(port,host,()=>process.stdout.write('Ledge shared pilot is listening on '+host+':'+port+'\n'));
- const stop=()=>server.close(()=>{store.close();process.exit(0)});
+ const stop=()=>server.close(async()=>{await store.close();process.exit(0)});
  process.on('SIGINT',stop);process.on('SIGTERM',stop);
 }

@@ -6,11 +6,12 @@ import {join} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {createLedgeServer} from './http.mjs';
 
-async function start(filename){
- const x=createLedgeServer({filename});
+async function start(filename,connection){
+ const x=createLedgeServer({filename,connection,allowLocalTest:Boolean(connection)});
+ await x.store.check();
  await new Promise(resolve=>x.server.listen(0,'127.0.0.1',resolve));
  const home='http://127.0.0.1:'+x.server.address().port;
- const close=async()=>{await new Promise(resolve=>x.server.close(resolve));x.store.close()};
+ const close=async()=>{await new Promise(resolve=>x.server.close(resolve));await x.store.close()};
  return {...x,home,close};
 }
 async function api(home,path,{data,cookie,tag,origin}={}){
@@ -19,13 +20,15 @@ async function api(home,path,{data,cookie,tag,origin}={}){
  const r=await fetch(home+path,{headers,method:data===undefined?'GET':'POST',body:data===undefined?undefined:JSON.stringify(data)});
  return {status:r.status,data:r.status===304?null:await r.json(),cookie:r.headers.get('set-cookie')?.split(';')[0],fullCookie:r.headers.get('set-cookie'),etag:r.headers.get('etag')};
 }
-test('register and KDS sessions synchronize through SQLite, prevent duplicate sends and enforce roles',async()=>{
+const backends=[['SQLite',undefined]];
+if(process.env.LEDGE_TEST_DATABASE_URL)backends.push(['PostgreSQL',process.env.LEDGE_TEST_DATABASE_URL]);
+for(const [backend,connection] of backends)test('register and KDS synchronize through '+backend+', prevent duplicate sends and enforce roles',async()=>{
  const dir=await mkdtemp(join(tmpdir(),'ledge-service-')), filename=join(dir,'pilot.sqlite');
- let x=await start(filename);
+ let x=await start(filename,connection);
  try{
   const users=[['demo.cashier','register'],['demo.kitchen','kitchen'],['demo.manager','manager']];
   // Use test-only credentials in a separate temporary database.
-  for(const [login,role] of users)x.store.addUser({login:login+'2',role,password:'fixture-only-very-long-2026'});
+  for(const [login,role] of users)await x.store.addUser({login:login+'2',role,password:'fixture-only-very-long-2026'});
   const login=async(who)=>api(x.home,'/api/session',{data:{username:who+'2',password:'fixture-only-very-long-2026'},origin:x.home});
   assert.equal((await api(x.home,'/api/board')).status,401);
   const reg=await login('demo.cashier'),kit=await login('demo.kitchen'),mgr=await login('demo.manager');
@@ -52,12 +55,15 @@ test('register and KDS sessions synchronize through SQLite, prevent duplicate se
   assert.equal((await api(x.home,'/api/audit',{cookie:kit.cookie})).status,403);
   assert.equal((await api(x.home,'/api/audit',{cookie:mgr.cookie})).data.entries.length,3);
 
-  await x.close();x=await start(filename);
+  await x.close();x=await start(filename,connection);
   assert.equal((await api(x.home,'/api/board',{cookie:reg.cookie})).data.lines[0].state,'ready');
   const finish={action:'serve',key:randomUUID(),lineId:a.data.lineIds[0],expected:'ready',next:'served'};
   assert.equal((await api(x.home,'/api/commands',{cookie:kit.cookie,data:finish})).status,403);
   assert.equal((await api(x.home,'/api/commands',{cookie:reg.cookie,data:finish})).status,200);
   assert.equal((await api(x.home,'/api/board',{cookie:kit.cookie})).data.tickets.length,0);
+  // Invalid logins must commit throttling, not roll back the failed attempt.
+  for(let i=0;i<6;i++)assert.equal((await api(x.home,'/api/session',{data:{username:'invalid.'+backend.toLowerCase(),password:'incorrect'}})).status,401);
+  assert.equal((await api(x.home,'/api/session',{data:{username:'invalid.'+backend.toLowerCase(),password:'incorrect'}})).status,429);
   assert.equal((await api(x.home,'/api/sign-out',{cookie:reg.cookie,data:{}})).status,200);
   assert.equal((await api(x.home,'/api/board',{cookie:reg.cookie})).status,401);
  }finally{await x.close();await rm(dir,{recursive:true,force:true})}
