@@ -1,4 +1,4 @@
-import {seed,sell} from './model.mjs';
+import {seed,sell,totals} from './model.mjs';
 export const areas=['Main room','Terrace','Private room'];
 export const menuCategories=['Starters','Mains','Desserts','Drinks'];
 const menu=[
@@ -40,6 +40,16 @@ export function holdTicket(db,ticket,key,send=false,now=Date.now()){
  if(!Object.keys(ticket.cart).length)throw Error('Add a dish before holding or sending the ticket.');
  const id=key||'H'+(db.restaurant.sequence+1);
  const lines=structuredClone(db.restaurant.drafts[id]?.lines||{}), rooms=db.restaurant.tables;
+ const hasSeatedTable=rooms.some(t=>t.id===id);
+ if(ticket.service==='dine_in'&&!hasSeatedTable)throw Error('Choose a table for dine-in first.');
+ for(const line of Object.values(lines)){
+  const sent=Object.values(lines).filter(l=>l.pid===line.pid).reduce((n,l)=>n+l.qty,0);
+  if((ticket.cart[line.pid]||0)<sent)throw Error('Sent dishes cannot be removed from the ticket here.');
+ }
+ for(const [pid,qty] of Object.entries(ticket.cart)){
+  const p=db.products.find(x=>x.id===+pid);
+  if(!Number.isInteger(qty)||qty<1||!p||qty>p.stock)throw Error('Not enough stock to hold this ticket.');
+ }
  for(const [pid,qty] of Object.entries(ticket.cart)){
   const p=db.products.find(x=>x.id===+pid);if(!Number.isInteger(qty)||qty<1||!p||qty>p.stock)throw Error('Not enough stock to hold this ticket.');
   const previous=Object.values(lines).filter(l=>l.pid===+pid).reduce((n,l)=>n+l.qty,0);
@@ -58,11 +68,40 @@ export function advanceDish(db,key,token){
  if(!next)throw Error('This dish has no next kitchen step.');
  l.state=next;return next;
 }
-export function settleTicket(db,ticket,key){
+export function ticketTotal(db,ticket){
+ const lines=Object.entries(ticket.cart).map(([pid,qty])=>{
+  const product=db.products.find(p=>p.id===+pid);
+  if(!product||!Number.isInteger(qty)||qty<1||qty>product.stock)throw Error('Check item availability before payment.');
+  return {...product,qty};
+ });
+ return totals(lines,ticket.discount,db.settings.tax).total;
+}
+export function equalShares(total,count){
+ if(!Number.isSafeInteger(total)||total<1||!Number.isInteger(count)||count<2||count>12||count>total)throw Error('Choose 2–12 shares that can each be paid.');
+ const base=Math.floor(total/count);
+ return Array.from({length:count},(_,i)=>base+(i===count-1?total-base*count:0));
+}
+export function moveTableTicket(db,from,to,now=Date.now()){
+ const src=db.restaurant.tables.find(t=>t.id===from), dst=db.restaurant.tables.find(t=>t.id===to);
+ const draft=db.restaurant.drafts[from];
+ if(!src||!dst||from===to||!draft||draft.service!=='dine_in')throw Error('Select another table for this saved dine-in ticket.');
+ if(dst.reserved||db.restaurant.drafts[to])throw Error('Destination table is reserved or already has a ticket.');
+ const updated={...structuredClone(draft),key:to,table:dst.name,updatedAt:now};
+ db.restaurant.drafts[to]=updated;delete db.restaurant.drafts[from];
+ (db.restaurant.transfers??=[]).unshift({from:src.name,to:dst.name,at:now,lines:Object.values(draft.lines||{}).length});
+ return updated;
+}
+export function settleTicket(db,ticket,key,parts){
  const saved=db.restaurant.drafts[key];
  if(ticket.service==='dine_in'&&(!key||!db.restaurant.tables.some(t=>t.id===key)))throw Error('Choose a table for dine-in first.');
- if(saved&&Object.values(saved.lines).some(l=>ticket.cart[l.pid]<l.qty||!ticket.cart[l.pid]))throw Error('The kitchen ticket has changed. Reopen it before settling.');
- const order=sell(db,ticket);order.service=ticket.service;order.table=saved?.table||db.restaurant.tables.find(t=>t.id===key)?.name||null;
+ const sent={};if(saved)for(const l of Object.values(saved.lines||{}))sent[l.pid]=(sent[l.pid]||0)+l.qty;
+ if(Object.entries(sent).some(([id,qty])=>(ticket.cart[id]||0)<qty))throw Error('The kitchen ticket has changed. Reopen it before settling.');
+ const expected=ticketTotal(db,ticket);
+ const payments=parts??[{method:ticket.payment,amount:expected}];
+ if(!Array.isArray(payments)||!payments.length||payments.length>12||payments.some(p=>!p||!['Cash','Card'].includes(p.method)||!Number.isSafeInteger(p.amount)||p.amount<0||(payments.length>1&&p.amount===0))||payments.reduce((n,p)=>n+p.amount,0)!==expected)throw Error('Payment lines must add up to the exact ticket total.');
+ const label=new Set(payments.map(p=>p.method)).size>1?'Mixed':payments[0].method;
+ const order=sell(db,{...ticket,payment:label});order.service=ticket.service;order.table=saved?.table||db.restaurant.tables.find(t=>t.id===key)?.name||null;
+ order.payments=payments.map(p=>({method:p.method,amount:p.amount}));
  order.lines.forEach(l=>{l.note=(ticket.notes||{})[l.id]||''});
  if(key){delete db.restaurant.drafts[key];const table=db.restaurant.tables.find(t=>t.id===key);if(table)table.reserved=false;}
  return order;

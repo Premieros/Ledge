@@ -16,3 +16,7 @@ The default data set is now a standalone restaurant demo, isolated from prior Le
 No code or backend credentials from Premier, Adminium POS, or MrPettitt are included. The latter two were presentation references only. This app does not connect to Premier's database or copy operational data, implement live payments or printer drivers, or synchronize devices. Do not use the demo for live restaurant charges.
 
 GitHub Pages deployment: under repository **Settings → Pages**, select **GitHub Actions** as the source. The Deploy Ledge workflow runs on main pushes, or use Run workflow after enabling Pages.
+
+### Table transfer and split payments
+
+Hold the latest changes, then use **Move table** to move a dine-in ticket to an available table. Sent items retain their kitchen identities, notes and preparation status. Use **Split** to record equal shares or a custom cash portion plus card remainder. Splits settle one order, reduce stock once, and appear in the receipt and the Collections by payment method report. Payment processors are not connected.
