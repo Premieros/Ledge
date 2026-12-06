@@ -12,7 +12,7 @@ const dummySalt='54ee179fd0391ca19e8f12ff7cd0fd582',dummy=Buffer.alloc(32);
 const roles=new Set(['manager','register','kitchen']);
 const permissions={dispatch:new Set(['manager','register']),prepare:new Set(['manager','kitchen']),serve:new Set(['manager','register'])};
 const catalog=restaurantSeed();
-const products=catalog.products.map(({id,name,station})=>({id,name,station}));
+const products=catalog.products.map(({id,name,station,category,icon})=>({id,name,station,category,icon}));
 const tables=catalog.restaurant.tables.map(({id,name,area,seats})=>({id,name,area,seats}));
 const productById=new Map(products.map(p=>[p.id,p]));
 const tableById=new Map(tables.map(t=>[t.id,t]));

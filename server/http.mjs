@@ -8,6 +8,7 @@ const staticFiles={
  '/shared.html':['shared.html','text/html;charset=utf-8'],
  '/shared.mjs':['shared.mjs','text/javascript;charset=utf-8'],
  '/shared.css':['shared.css','text/css;charset=utf-8'],
+ '/styles.css':['styles.css','text/css;charset=utf-8'],
  '/locale.mjs':['locale.mjs','text/javascript;charset=utf-8'],
  '/fonts/cairo-arabic.woff2':['fonts/cairo-arabic.woff2','font/woff2'],
  '/fonts/cairo-latin.woff2':['fonts/cairo-latin.woff2','font/woff2'],

@@ -1,110 +1,186 @@
 import {translateText as ar} from './locale.mjs';
-const by=x=>document.getElementById(x);
+const by=id=>document.getElementById(id), form=by('dispatch');
 const roles={manager:'مدير',register:'كاشير',kitchen:'مطبخ'};
-const states={new:'جديد',preparing:'قيد التحضير',ready:'جاهز',served:'تم التقديم'};
 const stations={Kitchen:'المطبخ',Grill:'الشواية',Bar:'المشروبات'};
-let user=null, snapshot=null, rev=-1, entityTag='', polling=false;
-const node=(name,text,cls)=>{const el=document.createElement(name);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el};
-const option=(value,label)=>{const e=node('option',label);e.value=value;return e};
-const printMsg=msg=>{by('notice').textContent=msg||''};
-const showLive=yes=>{by('live').dataset.on=String(yes);by('live').textContent=yes?'متصل':'الاتصال متوقف؛ التحديث مؤقتًا غير متاح'};
-const errors={401:'سجّل دخولك أولًا أو راجع بيانات الحساب.',403:'الصلاحية غير متاحة لهذا الحساب.',409:'تغيّرت حالة الطلب. راجع آخر تحديث ثم جرّب مرة أخرى.',429:'محاولات كثيرة؛ انتظر قليلًا قبل إعادة المحاولة.'};
-async function request(path,{data,tag=false}={}){
+const categories={Starters:'مقبلات',Mains:'أطباق رئيسية',Desserts:'حلويات',Drinks:'مشروبات'};
+const states={new:'جديد',preparing:'قيد التحضير',ready:'جاهز للتقديم',served:'تم التقديم'};
+const labels={overview:['نظرة عامة','تابع الطاولات والطلبات المفتوحة لحظة بلحظة.'],register:['شاشة البيع','اختار الأصناف والطاولة، وابعت الطلب للمطبخ.'],floor:['الصالة','حالة الطاولات من الطلبات المشتركة.'],kitchen:['المطبخ','تابع الأصناف حسب المحطة والحالة.'],audit:['سجل الإجراءات','تتبّع إرسال الطلبات وتحضيرها وتقديمها.']};
+const options=(v,t)=>new Option(t,v);
+const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
+const btn=(txt,action,cls='btn')=>{const b=el('button',txt,cls);b.type='button';b.onclick=action;return b;};
+const set=(id,on)=>{by(id).hidden=!on;};
+const format=n=>Number(n).toLocaleString('ar-EG');
+const notify=m=>{by('notice').textContent=m||'';};
+let user=null,snapshot=null,tag='',generation=0,polling=null,refresh=false,view='',category='',density='cards',cart=new Map(),sending=false,busy=new Set(),faves=[];
+const errors={400:'راجع تفاصيل الطلب وحاول مرة أخرى.',401:'راجع بيانات الدخول أو سجّل الدخول من جديد.',403:'الصلاحية غير متاحة لهذا الحساب.',409:'حالة الطلب اتغيّرت. راجع آخر تحديث.',429:'محاولات كتير. استنى شوية وحاول مرة أخرى.'};
+function read(k,f){try{return JSON.parse(localStorage.getItem(k))??f;}catch{return f;}}
+function write(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch{}}
+function getPending(){try{return JSON.parse(sessionStorage.getItem('ledge-shared-pending-'+user?.login)||'null');}catch{return null;}}
+let pendingMemory=null;
+function savePending(v){pendingMemory=v;try{const k='ledge-shared-pending-'+user.login;if(v)sessionStorage.setItem(k,JSON.stringify(v));else sessionStorage.removeItem(k);}catch{}}
+const pending=()=>pendingMemory||getPending();
+async function api(path,{data,etag}={}){
  const headers={Accept:'application/json'};
  if(data!==undefined)headers['Content-Type']='application/json';
- if(tag&&entityTag)headers['If-None-Match']=entityTag;
- let r;try{r=await fetch(path,{method:data===undefined?'GET':'POST',body:data===undefined?undefined:JSON.stringify(data),headers,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(7000)})}catch{throw Object.assign(Error('الاتصال غير متاح؛ جرّب مرة أخرى.'),{status:0})}
- if(r.status===304)return null;
+ if(etag)headers['If-None-Match']=etag;
+ let r;try{r=await fetch(path,{method:data===undefined?'GET':'POST',body:data===undefined?undefined:JSON.stringify(data),headers,credentials:'same-origin',cache:'no-store',signal:AbortSignal.timeout(10000)});}catch{throw Object.assign(Error('الاتصال غير متاح.'),{status:0});}
+ if(r.status===304)return {};
  const body=await r.json().catch(()=>({}));
- if(!r.ok)throw Object.assign(Error(errors[r.status]||body.error||'لم يكتمل الإجراء.'),{status:r.status});
- if(tag)entityTag=r.headers.get('etag')||'';
- return body;
+ if(!r.ok)throw Object.assign(Error(errors[r.status]||'لم يكتمل الإجراء. حاول مرة أخرى.'),{status:r.status});
+ return {body,tag:r.headers.get('ETag')||''};
 }
-const storageKey=()=>user?'ledge-shared-pending-'+user.login:'';
-function pending(){try{return JSON.parse(sessionStorage.getItem(storageKey())||'null')}catch{return null}}
-function savePending(v){if(v)sessionStorage.setItem(storageKey(),JSON.stringify(v));else sessionStorage.removeItem(storageKey());by('retry').hidden=!v}
-function renderUser(account){
- user=account;snapshot=null;rev=-1;entityTag='';
- by('login-pane').hidden=!!user;by('workspace').hidden=!user;by('logout').hidden=!user;
+function activeViews(){
+ if(!user)return [];
+ return user.role==='kitchen'?['overview','kitchen']:user.role==='manager'?Object.keys(labels):['overview','register','floor','kitchen'];
+}
+function navigate(){
  if(!user)return;
- by('staff').textContent=user.label+' · '+roles[user.role];by('dispatch-pane').hidden=user.role==='kitchen';by('audit-pane').hidden=user.role!=='manager';
- by('draft').replaceChildren();by('board').replaceChildren();by('audit').replaceChildren();
- by('retry').hidden=!pending();
+ const requested=location.hash.slice(1), allowed=activeViews();
+ const target=allowed.includes(requested)?requested:user.role==='kitchen'?'kitchen':user.role==='manager'?'overview':'register';
+ if(target!==requested)history.replaceState(null,'','#'+target);
+ if(view!==target)window.scrollTo(0,0);
+ view=target;
+ document.querySelectorAll('[data-view]').forEach(a=>{a.hidden=!allowed.includes(a.dataset.view);if(a.dataset.view===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ for(const id of Object.keys(labels))set(id==='audit'?'audit-view':id,id===view);
+ by('headline').textContent=labels[view][0];by('eyebrow').textContent=view==='register'?'RESTAURANT POS':'LEDGE • OPERATIONS';by('subtitle').textContent=labels[view][1];
+ document.title='Ledge | '+labels[view][0];
+ render();if(view==='audit')void audit();
 }
-function fillCatalog(){
- if(!snapshot?.products.length)return;
- by('dispatch').elements.tableId.replaceChildren(...snapshot.tables.map(t=>option(t.id,ar(t.name)+' · '+ar(t.area))));
- if(!by('draft').childElementCount)addDraft();
+function account(u){
+ generation++;user=u;snapshot=null;tag='';cart.clear();pendingMemory=null;busy.clear();view='';sending=false;
+ set('login-pane',!u);for(const id of ['nav','workspace','logout','staff','live'])set(id,!!u);document.body.classList.toggle('signed-in',!!u);
+ if(!u)return;
+ faves=read('ledge-favorites-'+u.login,[]);if(!Array.isArray(faves))faves=[];
+ category='';by('search').value='';by('staff').textContent=u.label+' · '+roles[u.role];by('live').textContent='جاري الاتصال';navigate();
 }
-function addDraft(){
- if(!snapshot?.products.length||by('draft').childElementCount>=30)return;
- const row=node('div',null,'entry'),product=node('select');product.name='productId';product.setAttribute('aria-label','الصنف');
- product.append(...snapshot.products.map(x=>option(x.id,ar(x.name))));
- const qty=node('input');Object.assign(qty,{type:'number',name:'qty',min:'1',max:'99',value:'1',required:true});qty.setAttribute('aria-label','الكمية');
- const note=node('input');Object.assign(note,{name:'note',maxLength:120,placeholder:'ملاحظة للمطبخ (اختياري)'});
- const del=node('button','حذف السطر');del.type='button';del.addEventListener('click',()=>{if(by('draft').childElementCount>1)row.remove()});
- row.append(product,qty,note,del);by('draft').append(row);
+function showConnection(ok){by('live').className='pill '+(ok?'green':'red');by('live').textContent=ok?'متصل':'الاتصال متوقف';}
+function renderKpis(){
+ const lines=snapshot?.lines??[],tickets=snapshot?.tickets??[];
+ const qty=state=>lines.filter(l=>l.state===state).reduce((n,l)=>n+l.qty,0);
+ const list=[['طلبات مفتوحة',tickets.length,'◫'],['بانتظار التحضير',qty('new'),'◷'],['قيد التحضير',qty('preparing'),'◐'],['جاهز للتقديم',qty('ready'),'✓']];
+ const root=by('kpis');
+ if(!root.childElementCount){list.forEach(([label,,symbol])=>{const c=el('div',null,'pos-mini');c.append(el('span',symbol),el('span',label),el('strong'));root.append(c);});}
+ list.forEach(([,value],i)=>{const e=root.children[i].lastChild,txt=snapshot?format(value):'—';if(e.textContent!==txt){e.textContent=txt;if(!matchMedia('(prefers-reduced-motion: reduce)').matches)e.animate?.([{opacity:.5,transform:'translateY(4px)'},{opacity:1,transform:'none'}],170);}});
 }
-function renderBoard(){
- const root=by('board');root.replaceChildren();
- const bar=by('station').value,matches=snapshot.lines.filter(l=>!bar||l.station===bar);
- for(const t of snapshot.tickets){
-  const lines=matches.filter(l=>l.ticketId===t.id);if(!lines.length)continue;
-  const article=node('article',null,'ticket');
-  const table=snapshot.tables.find(t2=>t2.id===t.tableId);
-  article.append(node('h3',table?ar(table.name):'تيك أواي'),node('small',t.id.slice(0,8)));
-  for(const l of lines){
-   const row=node('div',null,'line'),desc=node('div');desc.append(node('strong',l.qty+' × '+ar(l.name)),node('div',states[l.state]+' · '+stations[l.station]));if(l.note)desc.append(node('small',l.note));row.append(desc);
-   const action=(l.state==='new'||l.state==='preparing')&&user.role!=='register'?'prepare':l.state==='ready'&&user.role!=='kitchen'?'serve':null;
-   if(action){
-    const next={new:'preparing',preparing:'ready',ready:'served'}[l.state],btn=node('button',{preparing:'بدء التحضير',ready:'جاهز للتقديم',served:'تم التقديم'}[next]);btn.type='button';
-    btn.addEventListener('click',async()=>{btn.disabled=true;try{await request('/api/commands',{data:{action,key:crypto.randomUUID(),lineId:l.id,expected:l.state,next}});printMsg('تم تحديث حالة الصنف.');await poll(true);}catch(err){printMsg(err.message);if(err.status===409)await poll(true);}finally{btn.disabled=false;}});
-    row.append(btn);
-   }
-   article.append(row);
-  }
-  root.append(article);
+const tableTitle=t=>{const table=snapshot?.tables.find(x=>x.id===t?.tableId);return table?ar(table.name):'تيك أواي';};
+function overview(){
+ const root=by('shortcuts');root.replaceChildren(...activeViews().filter(v=>['register','floor','kitchen'].includes(v)).map(v=>{const a=el('a',null,'surface');a.href='#'+v;a.append(el('b',labels[v][0]),el('small',labels[v][1],'muted'));return a;}));
+ const tickets=by('open-tickets');tickets.replaceChildren(...(snapshot?.tickets||[]).map(t=>{const row=el('div',null,'line');row.append(el('b',tableTitle(t)),el('small',new Date(t.createdAt).toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'})));return row;}));
+ if(!tickets.childElementCount)tickets.append(el('p',snapshot?'مفيش طلبات مفتوحة دلوقتي.':'جاري تحميل الطلبات.','empty'));
+}
+function catalog(){
+ const products=snapshot?.products||[], q=by('search').value.trim().toLowerCase();
+ const cat=Object.entries(categories).filter(([v])=>products.some(p=>p.category===v));
+ by('categories').replaceChildren(...[['','الكل'],...cat].map(([v,t])=>{const b=btn(t,()=>{category=v;catalog();},'');b.setAttribute('aria-pressed',String(category===v));return b;}));
+ const grid=by('catalog');grid.classList.toggle('compact-menu',density==='compact');
+ const matches=products.filter(p=>(!category||p.category===category)&&(!q||(p.name+' '+ar(p.name)+' '+(categories[p.category]||'')).toLowerCase().includes(q)));
+ grid.replaceChildren(...matches.map(p=>{
+  const f=el('article',null,'pos-product-frame');
+  const b=btn(null,()=>add(p),'product'),copy=el('span',null,'pos-product-copy');
+  copy.append(el('strong',ar(p.name)),el('small',categories[p.category]||stations[p.station]||''));
+  b.append(el('span',p.icon||'🍽','thumb'),copy,el('span','+','pos-add'));
+  const star=btn(faves.includes(p.id)?'★':'☆',()=>{faves=faves.includes(p.id)?faves.filter(x=>x!==p.id):[...faves,p.id];write('ledge-favorites-'+user.login,faves);catalog();},'pos-star');
+  star.setAttribute('aria-label','المفضلة: '+ar(p.name));star.setAttribute('aria-pressed',String(faves.includes(p.id)));f.append(b,star);return f;
+ }));
+ if(!matches.length)grid.append(el('p',snapshot?'مفيش أصناف مطابقة.':'جاري تحميل الأصناف.','empty'));
+ const fav=products.filter(p=>faves.includes(p.id));
+ set('favorites',!q&&fav.length>0);
+ by('favorite-grid').replaceChildren(...fav.map(p=>btn((p.icon||'🍽')+' '+ar(p.name),()=>add(p),'btn quick-product')));
+}
+function updateTable(){
+ const sel=form.elements.tableId, old=sel.value, tables=snapshot?.tables??[];
+ if(!tables.length){sel.replaceChildren();return;}
+ if(sel.options.length!==tables.length)sel.replaceChildren(...tables.map(t=>options(t.id,ar(t.name)+' · '+ar(t.area))));
+ if(tables.some(t=>t.id===old))sel.value=old;
+}
+function formState(){
+ const locked=Boolean(sending||pending());
+ by('send').disabled=locked||!cart.size;
+ by('logout').disabled=sending;
+ set('retry',Boolean(pending()));by('retry').disabled=sending;
+ form.elements.type.disabled=locked;
+ const dine=form.elements.type.value==='dine_in';
+ set('table-field',dine);form.elements.tableId.disabled=locked||!dine;
+}
+function draft(){
+ const root=by('draft');root.replaceChildren();
+ for(const [id,l] of cart){
+  const row=el('div',null,'draft-line'),top=el('div',null,'draft-head'),actions=el('div',null,'row');
+  const minus=btn('−',()=>{if(l.qty>1)l.qty--;else cart.delete(id);draft();});minus.setAttribute('aria-label','تقليل '+ar(l.p.name));
+  const plus=btn('+',()=>{l.qty=Math.min(99,l.qty+1);draft();});plus.setAttribute('aria-label','زيادة '+ar(l.p.name));
+  actions.append(minus,el('b',format(l.qty)),plus);
+  top.append(el('strong',ar(l.p.name)),actions);
+  const note=el('input');Object.assign(note,{type:'text',maxLength:120,placeholder:'ملاحظة (اختياري)',value:l.note});note.setAttribute('aria-label','ملاحظة: '+ar(l.p.name));note.oninput=()=>{l.note=note.value;};
+  for(const c of [minus,plus,note])c.disabled=!!pending()||sending;
+  row.append(top,note);root.append(row);
  }
- if(!root.childElementCount)root.append(node('p','لا توجد طلبات في هذه المحطة.'));
+ if(!root.childElementCount)root.append(el('p',pending()?'في طلب إرساله لسه غير مؤكد. أعد المحاولة بنفس الطلب.':'اختار صنف من البطاقات عشان تضيفه للطلب.','empty'));
+ formState();
 }
+function add(p){if(pending()||sending){notify('أعد محاولة الطلب المعلّق قبل إضافة أصناف جديدة.');return;}const old=cart.get(p.id);if(old)old.qty=Math.min(99,old.qty+1);else if(cart.size<30)cart.set(p.id,{p,qty:1,note:''});draft();}
+function floor(){
+ const root=by('tables');root.replaceChildren();
+ for(const t of snapshot?.tables||[]){
+  const ticket=snapshot.tickets.find(x=>x.tableId===t.id),state=ticket?snapshot.lines.some(l=>l.ticketId===ticket.id&&l.state==='ready')?'جاهزة للتقديم':'مشغولة':'متاحة';
+  const b=btn(null,()=>{if(!pending()){form.elements.type.value='dine_in';updateTable();form.elements.tableId.value=t.id;location.hash='#register';}else notify('أعد محاولة الطلب المعلّق أولًا.');},'surface floor-tile');
+  b.append(el('strong',ar(t.name)),el('small',ar(t.area)+' · '+format(t.seats)+' مقاعد'),el('span',state,'pill '+(ticket?'blue':'green')));root.append(b);
+ }
+}
+function kitchen(){
+ const root=by('board'), filter=by('station').value;root.replaceChildren();
+ const matches=(snapshot?.lines||[]).filter(l=>!filter||l.station===filter);
+ for(const s of ['new','preparing','ready']){
+  const lines=matches.filter(l=>l.state===s), column=el('section',null,'surface panelpad');
+  const title=el('h2',states[s]);title.append(el('small','  '+format(lines.length)));column.append(title);
+  for(const l of lines){
+   const item=el('article',null,'kds-ticket'),top=el('div',null,'line');
+   const t=snapshot.tickets.find(x=>x.id===l.ticketId);
+   top.append(el('b',tableTitle(t)),el('small',stations[l.station]||l.station));item.append(top,el('p',format(l.qty)+' × '+ar(l.name)));
+   if(l.note)item.append(el('p',l.note,'muted'));
+   const next={new:'preparing',preparing:'ready',ready:'served'}[s];
+   if((next==='served'&&user.role!=='kitchen')||(next!=='served'&&user.role!=='register')){
+    const action=btn({preparing:'بدء التحضير',ready:'جاهز للتقديم',served:'تأكيد التقديم'}[next],async()=>{
+     if(busy.has(l.id))return;busy.add(l.id);action.disabled=true;
+     try{await api('/api/commands',{data:{action:next==='served'?'serve':'prepare',key:crypto.randomUUID(),lineId:l.id,next,expected:s}});busy.delete(l.id);notify('تم تحديث حالة الصنف.');await poll(true);}
+     catch(e){busy.delete(l.id);notify(e.message);if(e.status===409)await poll(true);}finally{busy.delete(l.id);action.disabled=false;}
+    },next==='served'?'btn lime':'btn');action.disabled=busy.has(l.id);item.append(action);
+   }
+   column.append(item);
+  }
+  if(!lines.length)column.append(el('p',snapshot?'مفيش أصناف في الحالة دي.':'جاري التحميل.','empty'));root.append(column);
+ }
+}
+function render(){renderKpis();if(view==='overview')overview();if(view==='register'){updateTable();catalog();draft();}if(view==='floor')floor();if(view==='kitchen')kitchen();}
 async function poll(force=false){
- if(polling)return;polling=true;
- try{
-  if(force)entityTag='';
-  const next=await request('/api/board',{tag:true});showLive(true);
-  if(!next)return;
-  if(!user||next.user.login!==user.login)renderUser(next.user);
-  if(next.rev<rev)return;
-  snapshot=next;rev=next.rev;
-  if(user.role!=='kitchen'&&!by('draft').childElementCount)fillCatalog();
-  renderBoard();
- }catch(err){if(err.status===401){if(user){renderUser(null);printMsg('انتهت الجلسة. سجّل الدخول من جديد.')}}else showLive(false)}
- finally{polling=false;}
+ if(polling){refresh ||= force;return polling;}
+ const stamp=generation;
+ polling=(async()=>{
+  try{const result=await api('/api/board',{etag:force?'':tag});if(stamp!==generation)return;
+   if(result.body){
+    if(!user||user.login!==result.body.user.login){account(result.body.user);}
+    const first=!snapshot;snapshot=result.body;tag=result.tag;
+    renderKpis();if(view!=='register'||first)render();
+   }
+   if(user)showConnection(true);
+  }catch(e){if(stamp!==generation)return;if(e.status===401){if(user){account(null);notify('انتهت الجلسة. سجّل الدخول من جديد.');}}else if(user)showConnection(false);}
+ })();
+ try{return await polling;}finally{polling=null;if(refresh){refresh=false;void poll(true);}}
 }
-async function sendDraft(data,preserve){
- if(!preserve)savePending(data);
- by('dispatch').querySelectorAll('button').forEach(b=>b.disabled=true);
- try{
-  await request('/api/commands',{data});savePending(null);by('draft').replaceChildren();addDraft();printMsg('تم إرسال الطلب مرة واحدة إلى المطبخ.');await poll(true);
- }catch(err){
-  if(err.status>=400&&err.status<500)savePending(null);
-  printMsg(err.status===0||err.status>=500?'النتيجة غير مؤكدة. استخدم «إعادة المحاولة» بنفس الطلب لتجنب التكرار.':err.message);
- }finally{by('dispatch').querySelectorAll('button').forEach(b=>b.disabled=false)}
+async function send(data){
+ if(sending||!user)return;sending=true;savePending(data);draft();
+ try{await api('/api/commands',{data});savePending(null);cart.clear();notify('الطلب اتبعت للمطبخ.');await poll(true);}
+ catch(e){if(e.status>=400&&e.status<500)savePending(null);notify(e.status===0||e.status>=500?'النتيجة غير مؤكدة. استخدم إعادة المحاولة بنفس الطلب عشان ما يتكررش.':e.message);}
+ finally{sending=false;draft();}
 }
-by('login').addEventListener('submit',async ev=>{
- ev.preventDefault();const b=ev.submitter;b.disabled=true;const {username,password}=Object.fromEntries(new FormData(ev.target));
- try{const x=await request('/api/session',{data:{username,password}});ev.target.reset();renderUser(x.user);printMsg('');await poll(true);}catch(err){printMsg(err.message);ev.target.elements.password.value='';}finally{b.disabled=false;}
-});
-by('logout').addEventListener('click',async()=>{try{await request('/api/sign-out',{data:{}});renderUser(null);printMsg('تم تسجيل الخروج.');}catch(err){printMsg(err.message)}});
-by('add').addEventListener('click',addDraft);
-by('retry').addEventListener('click',()=>{const v=pending();if(v)void sendDraft(v,true);});
-by('dispatch').elements.type.addEventListener('change',ev=>{by('dispatch').elements.tableId.disabled=ev.target.value==='takeaway'});
-by('dispatch').addEventListener('submit',async ev=>{
- ev.preventDefault();if(pending()){printMsg('في طلب غير مؤكّد؛ أعد محاولته أولًا.');return}
- const form=ev.target,type=form.elements.type.value,tableId=type==='dine_in'?form.elements.tableId.value:'';
- const items=[...by('draft').children].map(row=>({productId:Number(row.querySelector('[name=productId]').value),qty:Number(row.querySelector('[name=qty]').value),note:row.querySelector('[name=note]').value}));
- await sendDraft({action:'dispatch',key:crypto.randomUUID(),type,tableId,items},false);
-});
-by('station').addEventListener('change',()=>{if(snapshot)renderBoard()});
-by('read-audit').addEventListener('click',async()=>{try{const {entries}=await request('/api/audit');by('audit').replaceChildren(...entries.map(x=>node('div',(new Date(x.at)).toLocaleTimeString('ar-EG')+' · '+x.actor+' · '+({dispatch:'إرسال',prepare:'تحضير',serve:'تقديم'}[x.action]||x.action)+' · '+x.target.slice(0,8),'line')));}catch(err){printMsg(err.message)}});
-void poll();setInterval(()=>{if(user&&!document.hidden)void poll();},2500);
+async function audit(){if(user?.role!=='manager')return;try{const {body}=await api('/api/audit');const root=by('audit');root.replaceChildren(...body.entries.map(x=>el('div',new Date(x.at).toLocaleString('ar-EG')+' · '+x.actor+' · '+({dispatch:'إرسال',prepare:'تحضير',serve:'تقديم'}[x.action]||x.action),'line')));if(!root.childElementCount)root.append(el('p','لا توجد إجراءات مسجلة.','empty'));}catch(e){notify(e.message);}}
+by('login').onsubmit=async e=>{e.preventDefault();const b=e.submitter;b.disabled=true;try{const {body}=await api('/api/session',{data:Object.fromEntries(new FormData(e.target))});account(body.user);e.target.reset();notify('');void poll(true);}catch(err){notify(err.message);e.target.elements.password.value='';}finally{b.disabled=false;}};
+by('logout').onclick=async()=>{try{await api('/api/sign-out',{data:{}});account(null);notify('تم تسجيل الخروج.');}catch(e){notify(e.message);}};
+form.onsubmit=e=>{e.preventDefault();if(!cart.size||pending()||sending)return;const type=form.elements.type.value;void send({action:'dispatch',key:crypto.randomUUID(),type,tableId:type==='dine_in'?form.elements.tableId.value:'',items:[...cart.values()].map(l=>({productId:l.p.id,qty:l.qty,note:l.note}))});};
+by('retry').onclick=()=>{if(pending())void send(pending());};form.elements.type.onchange=formState;
+by('station').onchange=kitchen;by('search').oninput=catalog;by('read-audit').onclick=audit;
+document.querySelectorAll('[data-density]').forEach(b=>b.onclick=()=>{density=b.dataset.density;document.querySelectorAll('[data-density]').forEach(c=>c.setAttribute('aria-pressed',String(c===b)));catalog();});
+function theme(dark){document.documentElement.dataset.theme=dark?'dark':'light';by('theme').setAttribute('aria-pressed',String(dark));}
+theme(read('ledge-shared-dark',false));by('theme').onclick=()=>{const dark=document.documentElement.dataset.theme!=='dark';theme(dark);write('ledge-shared-dark',dark);};
+window.addEventListener('hashchange',navigate);
+document.addEventListener('visibilitychange',()=>{if(user&&!document.hidden)void poll(true);});
+void poll();setInterval(()=>{if(user&&!document.hidden)void poll();},3500);
