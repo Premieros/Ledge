@@ -8,3 +8,11 @@ Static app: serve the repository root with `python3 -m http.server 8000` and ope
 - Demo data persisted in this browser, with CSV and JSON export. The live switch simulates online orders locally.
 - Cash/Card checkout, supplier sending and refunds record demo entries only. There is no payment gateway, delivery provider, supplier email, cloud database, accounts or multi-device synchronization. Do not rely on this app as the only copy of operational data.
 - Product artwork uses Unicode icons or locally uploaded images. Charts, sample data and mobile layout are independent recreations, not exact copies.
+
+## Restaurant workspace
+
+The default data set is now a standalone restaurant demo, isolated from prior Ledge browser data. Use **Register**, **Floor**, and **Kitchen** to test table service. Floor shows venue areas, seat counts, and current ticket states. Register supports dine-in, takeaway and delivery, dish notes, held tickets, kitchen dispatch, and simulated cash/card checkout. Kitchen supports station filters and the New → Preparing → Ready → Served lifecycle. Historic stock, purchasing, and report views stay available with restaurant demo data.
+
+No code or backend credentials from Premier, Adminium POS, or MrPettitt are included. The latter two were presentation references only. This app does not connect to Premier's database or copy operational data, implement live payments or printer drivers, or synchronize devices. Do not use the demo for live restaurant charges.
+
+GitHub Pages deployment: under repository **Settings → Pages**, select **GitHub Actions** as the source. The Deploy Ledge workflow runs on main pushes, or use Run workflow after enabling Pages.
