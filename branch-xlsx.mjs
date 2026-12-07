@@ -72,7 +72,7 @@ export async function parseBranchWorkbook(file){
   return cells(parseXml(await read(normalized)),strings);
  };
  const [data,balance,branch,warehouse,stock]=await Promise.all(['DATA','توريدات','الفرع','حركة المخزن','الجرد'].map(base));
- if(clean(data?.get(3)?.O)!=='باركود'||clean(balance?.get(5)?.A)!=='التاريخ'||clean(balance?.get(3)?.AO)!=='توريد')throw Error('الملف لا يطابق شكل «البرج نوفمبر»؛ لم تتغيّر البيانات.');
+ if(clean(data?.get(3)?.O)!=='باركود'||clean(balance?.get(5)?.A)!=='التاريخ'||clean(balance?.get(3)?.AO)!=='توريد')throw Error('الملف لا يطابق نموذج الفرع المدعوم؛ لم تتغيّر البيانات.');
  const date1904=one(w,'workbookPr')?.getAttribute('date1904')==='1';
  const seen=new Set(),products=[];
  for(const [index,row] of data){
