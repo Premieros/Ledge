@@ -1,4 +1,10 @@
 const ar = {
+ "Factory & distribution": "المصنع والتوزيع",
+ "Design preview": "معاينة التصميم",
+ "Biscuit factory": "مصنع البسكويت",
+ "Branch network": "شبكة الفروع",
+ "Sales representatives": "مناديب البيع",
+ "Vehicles": "السيارات",
  "Branch sales": "مبيعات الفروع",
  "Stock transfers": "تحويلات المخازن",
  "Sales reporting is separate from inventory transfers.": "مبيعات الفروع منفصلة عن تحويلات المخازن.",
