@@ -135,3 +135,9 @@ dialog[open].leaving::backdrop{animation:ledge-fade .19s ease-in reverse both}
 .industry-split{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .industry-split div{background:var(--muted-bg);padding:12px;border-radius:12px}.industry-split small{display:block;margin-top:3px}
 @media(max-width:510px){.industry-split{grid-template-columns:1fr}}
+.food-activity .food-header .head-actions{margin-inline-start:auto}
+.food-activity .food-header .shop{min-width:0}
+.food-activity .food-draft-row{flex-wrap:wrap;gap:7px}
+.food-activity .food-controls{flex-wrap:wrap;gap:7px}
+.food-activity .food-draft-row button{min-width:33px}
+@media(max-width:600px){.food-activity .food-header .shop{display:none}.food-activity .food-header .head-actions{gap:5px}.food-activity .food-header .btn{padding-inline:8px}.food-activity .register-search-row{flex-wrap:wrap}.food-activity .register-search-row input{width:100%;min-width:0}}

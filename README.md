@@ -48,3 +48,7 @@ This browser-local app implements selected function flows from the references, n
 ### Register presentation and Cairo typography
 
 The register layout uses independently built UI patterns from the Adminium POS reference: quick favorites, catalog tile pinning, card/compact density, and a persistent order ticket. Live operation counts are sourced from current demo tickets and the active drawer, not from the historical sales period. Changes animate only where values actually change, and all motion honors reduced-motion preferences. The locally served Arabic and Latin subsets of [Cairo](https://fonts.google.com/specimen/Cairo) are distributed with their [SIL Open Font License](fonts/OFL-Cairo.txt).
+
+### Default activity: biscuit manufacturing and food distribution
+
+The existing GitHub Pages URL now opens the factory-and-distribution activity. The default menu has a management dashboard, distribution-order layout, branch sales, factory batches, branches, reps, fleet, stock, treasury and separate warehouse transfers. Restaurant-specific dining, bookings and kitchen links are not part of that menu. The distribution-order draft uses example biscuit products and wholesale/retail unit prices in EGP; it is temporary and does not post a sale, payment or stock movement. Pages do not display legacy restaurant sales as company sales. The existing restaurant layout and browser data are unchanged and can be reopened explicitly with `?activity=restaurant#register`. No database, shared pilot, or production host is changed by this Pages release.
