@@ -1,3 +1,4 @@
+import {activeTables,floorImage,setFloorImage,imageIsSafe,tablePosition,moveTableMarker,archiveTable,addFloorTable,readFloorImage} from './floor-layout.mjs';
 import {addParty,partyList,findParty,partyTitle,addSupplierBill,paySupplierBill} from './parties.mjs';
 import {partyPage} from './party-views.mjs';
 import {customerNames,customerHistory} from './customer-history.mjs';
@@ -12,6 +13,7 @@ let ticketObserver;
 const $=(s,e=document)=>e.querySelector(s), app=$('#app'),panel=$('#panel'), notice=$('#notice'), key='ledge-restaurant-v1';
 let db;try{db=JSON.parse(localStorage.getItem(key))||restaurantSeed()}catch{db=restaurantSeed()}
 const reduce=matchMedia('(prefers-reduced-motion: reduce)');
+let editingFloor='',dragMarker=null,skipMarker='',floorUpload=null;
 let currentTicket=null, activeArea='', kitchenStation='', showHeld=false, showPastArrivals=false;
 let registerDensity='visual',paymentDraft=null,daySelected=businessDay(),rawFrom=businessDay(Date.now()-6*86400000),rawTo=businessDay();
 const emptyTicket=()=>({category:'',search:'',cart:{},customer:'',customerId:'',discount:0,payment:'Card',service:'takeaway',notes:{}});
@@ -268,18 +270,78 @@ function heldList(){
  return '<section class="surface panelpad held-list"><h2>Held tickets</h2>'+(list.map(d=>'<div class="line"><span>'+e(d.table||serviceNames[d.service]||d.key)+' · '+e(d.customer||'Guest')+'</span>'+btn('Open','open-ticket','',null,d.key)+'</div>').join('')||'<p class="muted">No held tickets.</p>')+'</section>';
 }
 function floor(){
- const tables=db.restaurant.tables,list=tables.filter(t=>!activeArea||t.area===activeArea);
+ const tables=activeTables(db);
  const sts=['Available','Occupied','Reserved','Sent','Preparing','Ready','Served'];
  const count=st=>tables.filter(t=>tableState(db,t)===st).length;
  return intro('Service console','Floor plan','Live table states from this browser’s tickets.',link('Bookings & waitlist','bookings')+link('Open register','register','primary','bag'))+
  cards([['Tables',tables.length,'Across '+areas.length+' areas'],['Available',count('Available'),'Ready to seat'],['In service',tables.length-count('Available')-count('Reserved'),'Open restaurant tickets'],['Reserved',count('Reserved'),'Not yet seated']])+
  '<section class="surface floor-surface"><div class="tools">'+seg([['','All areas'],...areas],activeArea,'floor-area','Dining area')+'</div><div class="panelpad"><div class="row floor-legend">'+sts.map(st=>'<span class="floor-tag '+st.toLowerCase()+'">'+st+'</span>').join('')+'</div>'+
- areas.filter(area=>!activeArea||activeArea===area).map(area=>'<section class="floor-section"><h2>'+e(area)+'</h2><div class="floor-map">'+list.filter(t=>t.area===area).map(t=>{
- const state=tableState(db,t), ticket=db.restaurant.drafts[t.id];
- const cents=ticket?Object.entries(ticket.cart).reduce((n,[id,qty])=>n+(db.products.find(p=>p.id===+id)?.price||0)*qty,0):null;
- return '<button type="button" class="floor-table '+state.toLowerCase()+'" data-act="open-table" data-value="'+t.id+'"><span class="floor-sets">'+t.seats+' seats</span><strong>'+e(t.name)+'</strong><span class="floor-tag '+state.toLowerCase()+'">'+state+'</span>'+(cents!==null?'<b>'+money(cents)+'</b>':'')+'</button>';
- }).join('')+'</div></section>').join('')+'</div></section>';
+ areas.filter(area=>!activeArea||area===activeArea).map(area=>floorArea(area,tables.filter(t=>t.area===area))).join('')+'</div></section>';
 }
+function floorArea(area,list){
+ const edit=editingFloor===area, photo=floorImage(db,area), valid=photo&&imageIsSafe(photo.src)&&photo.ratio>=.2&&photo.ratio<=5;
+ const staged=edit||valid||list.some(t=>t.mapX!=null);
+ const archived=db.restaurant.tables.filter(t=>t.area===area&&t.archivedAt!=null);
+ const marker=(t,i)=>{
+  const state=tableState(db,t), ticket=db.restaurant.drafts[t.id];
+  const lines=ticket?Object.entries(ticket.cart).flatMap(([id,qty])=>{const p=db.products.find(x=>x.id===+id);return p?[{...p,qty}]:[]}):[];
+  const cents=ticket?totals(lines,ticket.discount??0,db.settings.tax).total:null;
+  const {x,y}=tablePosition(t,i,list.length);
+  return '<button type="button" class="floor-table '+state.toLowerCase()+'" data-act="'+(edit?'floor-marker':'open-table')+'" data-value="'+e(t.id)+'"'+(staged?' style="--x:'+Number(x)+'%;--y:'+Number(y)+'%"':'')+'><span class="floor-sets">'+t.seats+' seats</span><strong>'+e(t.name)+'</strong><span class="floor-tag '+state.toLowerCase()+'">'+state+'</span>'+(cents!==null?'<b>'+e(money(cents))+'</b>':'')+'</button>';
+ };
+ return '<section class="floor-section"><div class="floor-layout-head"><h2>'+e(area)+'</h2>'+
+ btn(edit?'Done editing':'Edit floor image and tables','floor-edit','','',area)+'</div>'+
+ (edit?'<div class="floor-editor"><label>Upload floor image <input class="floor-upload" type="file" accept="image/jpeg,image/png,image/webp" data-area="'+e(area)+'" '+(floorUpload?'disabled':'')+'></label>'+
+ btn('Add table','floor-add','','',area)+(valid?btn('Remove floor photo','floor-clear-image','danger','',area):'')+
+ '<p class="muted">Drag a table to position it, or open its placement settings. Photos are kept in this browser.</p></div>':'')+
+ (staged?'<div class="floor-scroll"><div class="floor-stage '+(edit?'floor-editing':'')+'" data-area="'+e(area)+'" style="--image-ratio:'+(valid?Number(photo.ratio):1.75)+'">'+
+ (valid?'<img class="floor-photo" alt="" aria-hidden="true" src="'+e(photo.src)+'">':'')+'<div class="floor-pins">'+list.map(marker).join('')+'</div></div></div>':
+ '<div class="floor-map">'+list.map(marker).join('')+'</div>')+
+ (!list.length?'<p class="muted">No active tables here.</p>':'')+
+ (edit&&archived.length?'<details class="floor-archived"><summary>Archived tables</summary>'+archived.map(t=>'<div class="line"><b>'+e(t.name)+'</b>'+btn('Restore table','floor-restore','','',t.id)+'</div>').join('')+'</details>':'')+'</section>';
+}
+function floorEditor(type,value){
+ const t=type==='floor-marker'?activeTables(db).find(x=>x.id===value):null;
+ if(type==='floor-marker'&&!t)return;
+ const area=t?.area||value;if(editingFloor!==area)return;
+ const peers=activeTables(db).filter(x=>x.area===area);
+ const location=t?tablePosition(t,peers.indexOf(t),peers.length):null;
+ show(t?e(t.name):'Add table','<form id="floor-editor-form" class="form">'+
+ (t?field('x','Position from left %','number',Math.round(location.x*10)/10,'required min=0 max=100 step=.1')+field('y','Position from top %','number',Math.round(location.y*10)/10,'required min=0 max=100 step=.1'):
+ field('name','Table name','text','','required maxlength="40"')+field('seats','Seats','number',4,'required min=1 max=30 step=1'))+
+ '<div class="wide dialog-actions">'+btn('Cancel','close')+(t?btn('Archive table','floor-archive','danger','',t.id):'')+'<button class="btn lime">Save</button></div></form>',false,{type,area,id:t?.id});
+}
+async function uploadFloor(input){
+ const area=input.dataset.area,file=input.files[0];
+ if(!file||area!==editingFloor||floorUpload)return;
+ const token={};floorUpload=token;input.disabled=true;
+ try{const img=await readFloorImage(file);if(floorUpload===token&&editingFloor===area)change(()=>setFloorImage(db,area,img),'Floor photo saved');}
+ catch(error){notify(error.message);}
+ finally{if(floorUpload===token){floorUpload=null;if(route==='floor')renderPage();}}
+}
+document.addEventListener('pointerdown',ev=>{
+ const pin=ev.target.closest('.floor-editing [data-act=floor-marker]');
+ if(!pin||!ev.isPrimary||ev.button!==0)return;
+ const area=pin.closest('.floor-stage'),parent=area.querySelector('.floor-pins');
+ dragMarker={pin,parent,id:pin.dataset.value,x:ev.clientX,y:ev.clientY,pointer:ev.pointerId,moved:false};
+});
+document.addEventListener('pointermove',ev=>{
+ const d=dragMarker;if(!d||ev.pointerId!==d.pointer||!d.pin.isConnected)return;
+ if(!d.moved&&Math.hypot(ev.clientX-d.x,ev.clientY-d.y)<7)return;
+ if(!d.moved){d.pin.setPointerCapture(ev.pointerId);d.moved=true;}
+ const box=d.parent.getBoundingClientRect();
+ d.nextX=Math.max(0,Math.min(100,100*(ev.clientX-box.left)/box.width));
+ d.nextY=Math.max(0,Math.min(100,100*(ev.clientY-box.top)/box.height));
+ d.pin.style.setProperty('--x',d.nextX+'%');d.pin.style.setProperty('--y',d.nextY+'%');
+});
+document.addEventListener('pointerup',ev=>{
+ const d=dragMarker;if(!d||d.pointer!==ev.pointerId)return;dragMarker=null;if(!d.moved)return;
+ skipMarker=d.id;setTimeout(()=>{if(skipMarker===d.id)skipMarker='';},350);
+ const scroll=d.parent.closest('.floor-scroll'),old=scroll.scrollLeft,area=editingFloor;
+ change(()=>moveTableMarker(db,d.id,d.nextX,d.nextY),'Table position saved');
+ [...document.querySelectorAll('.floor-stage')].find(x=>x.dataset.area===area)?.parentElement.scrollTo({left:old});
+});
+document.addEventListener('pointercancel',()=>{if(dragMarker?.moved)renderPage();dragMarker=null;});
 function bookings(){
  const a=arrivals(db), today=businessDay(),visible=a.bookings.filter(x=>showPastArrivals||x.date>=today&&x.status==='Booked').sort((x,y)=>(x.date+x.time).localeCompare(y.date+y.time));
  const waiting=a.waiting.filter(x=>showPastArrivals||x.status==='Waiting'), tableName=id=>db.restaurant.tables.find(t=>t.id===id)?.name||'—';
@@ -296,9 +358,9 @@ function arrivalForm(type,id=''){
   title=type==='new-booking'?'New booking':'Add walk-in';
   fields=field('guest','Guest name','text','','required maxlength=60')+field('party','Party size','number',2,'required min=1 max=30 step=1');
   if(type==='new-booking'){
-   const choices=db.restaurant.tables.map(x=>[x.id,ui(x.name)+' · '+x.seats+' '+ui('seats')]);
+   const choices=activeTables(db).map(x=>[x.id,ui(x.name)+' · '+x.seats+' '+ui('seats')]);
    fields+=field('date','Booking date','date',businessDay(),'required min="'+businessDay()+'"')+field('time','Booking time','time','','required')+
-   select('table','Table',choices,choices[0][0])+field('duration','Duration (minutes)','number',90,'required min=15 max=240 step=1');
+   select('table','Table',choices,choices[0]?.[0])+field('duration','Duration (minutes)','number',90,'required min=15 max=240 step=1');
   }
  }else if(type==='seat-guest'&&guest){
   title='Seat guest';
@@ -306,7 +368,7 @@ function arrivalForm(type,id=''){
   else{
    const choices=availableForQueue(db,guest.party).map(t=>[t.id,ui(t.name)+' · '+t.seats+' '+ui('seats')]);
    if(!choices.length){notify('No available table fits this party.');return}
-   fields=select('table','Table',choices,choices[0][0]);
+   fields=select('table','Table',choices,choices[0]?.[0]);
   }
  }else if(type==='cancel-arrival'&&guest){title='Cancel guest entry';fields='<p class="wide">'+e(guest.name)+'</p>'}
  if(!title)return;
@@ -328,6 +390,7 @@ function kitchen(){
  '<div class="kitchen-board">'+statuses.map(st=>'<section class="surface panelpad"><h2>'+st+' <small>'+items.filter(l=>l.state===st).length+'</small></h2>'+items.filter(l=>l.state===st).map(l=>'<article class="kds-ticket"><div class="line"><b>'+e(l.label)+'</b><small>'+e(l.station)+'</small></div><p>'+l.qty+' × '+e(db.products.find(x=>x.id===l.pid)?.name||'Dish')+'</p>'+(l.note?'<p class="muted">'+e(l.note)+'</p>':'')+btn(next[st],'advance-dish',st==='Ready'?'lime':'',null,l.ticket+':'+l.token)+'</article>').join('')+(items.some(l=>l.state===st)?'':'<p class="empty">Nothing here yet.</p>')+'</section>').join('')+'</div>';
 }
 function openTicket(id){
+ if(db.restaurant.tables.some(t=>t.id===id&&t.archivedAt!=null)){notify('Restore this table before using it.');return;}
  const existing=db.restaurant.drafts[id],table=db.restaurant.tables.find(t=>t.id===id);
  if(currentTicket!==id&&Object.keys(reg.cart).length&&!currentTicket&&table&&!existing&&reg.service==='dine_in'){reg.service='dine_in'}
  else if(currentTicket!==id){reg=existing?{...emptyTicket(),...structuredClone(existing)}:{...emptyTicket(),service:table?'dine_in':'takeaway'};}
@@ -448,7 +511,7 @@ function moveTablePanel(){
  if(!source||!table){notify('Hold this table ticket before moving it.');return}
  const dirty=JSON.stringify([reg.cart,reg.notes,reg.customer,reg.customerId||'',reg.discount])!==JSON.stringify([source.cart,source.notes,source.customer,source.customerId||'',source.discount]);
  if(dirty){notify('Hold the latest ticket changes before moving the table.');return}
- const list=db.restaurant.tables.filter(t=>t.id!==table.id&&tableState(db,t)==='Available');
+ const list=activeTables(db).filter(t=>t.id!==table.id&&tableState(db,t)==='Available');
  if(!list.length){notify('No available tables to move to.');return}
  show('Move '+e(table.name),'<p class="muted">Items, notes and kitchen statuses move together. No dishes are sent again.</p><form class="form" id="panel-form">'+select('table','Destination table',list.map(t=>[t.id,t.name+' · '+t.area]),list[0].id)+'<div class="wide dialog-actions">'+btn('Cancel','close')+'<button class="btn lime">Move ticket</button></div></form>',false,{type:'move-table',from:table.id});
 }
@@ -495,6 +558,12 @@ function run(action,v){const id=+v;switch(action){
  case'arrival-history':showPastArrivals=!showPastArrivals;renderPage();break;
  case'release-table':if(change(()=>releaseEmptyTable(db,currentTicket),'Empty table released')){currentTicket=null;reg=emptyTicket();location.hash='#floor';}break;
  case'next-sale':newSale();break;
+ case'floor-edit':editingFloor=editingFloor===v?'':v;renderPage();break;
+ case'floor-clear-image':if(v===editingFloor)change(()=>setFloorImage(db,v,null),'Floor photo removed');break;
+ case'floor-add':floorEditor(action,v);break;
+ case'floor-marker':if(skipMarker!==v)floorEditor(action,v);break;
+ case'floor-archive':if(change(()=>{if(currentTicket===v&&Object.keys(reg.cart).length)throw Error('Finish the open order or booking before archiving this table.');return archiveTable(db,v);},'Table archived')){if(currentTicket===v){currentTicket=null;reg=emptyTicket();}closePanel(true,true);}break;
+ case'floor-restore':change(()=>archiveTable(db,v,false),'Table restored');break;
  case'floor-area':activeArea=v;renderPage();break;
  case'station':kitchenStation=v;renderPage();break;
  case'held':showHeld=!showHeld;renderPage();break;
@@ -525,8 +594,8 @@ function run(action,v){const id=+v;switch(action){
 }}
 document.addEventListener('click',ev=>{const el=ev.target.closest('[data-act]');if(el){ev.preventDefault();run(el.dataset.act,el.dataset.value||'');return}const a=ev.target.closest('a[href^="#"]');if(a&&a.closest('#results,#alerts')){$('#results').hidden=true;$('#alerts').hidden=true;$('#global').value=''}if(!ev.target.closest('.searchwrap'))$('#results').hidden=true;if(!ev.target.closest('.alerts,[data-act=alerts]')){$('#alerts').hidden=true;$('[data-act=alerts]').setAttribute('aria-expanded','false')}});
 document.addEventListener('input',ev=>{const x=ev.target;switch(x.id){case'global':globalSearch(x.value);break;case'order-search':filters.search=x.value;limit=25;renderPage();break;case'stock-search':stock.search=x.value;renderPage();break;case'register-search':reg.search=x.value;renderPage();break;case'customer':reg.customer=x.value;break;default:if(dialogState?.type==='split-payment'&&x.name==='cash'){paymentDraft.cash=x.value;const m=/^\d+(?:\.\d{1,2})?$/.test(x.value)?Math.round(Number(x.value)*100):NaN;const el=$('#split-card-amount');if(el)el.textContent=m>0&&m<dialogState.total?money(dialogState.total-m):'—';}if(x.form?.id==='panel-form'&&dialogState?.type==='new-po')$('#po-preview').textContent=money(sum(db.products,p=>p.cost*(Number(x.form.elements['p'+p.id].value)||0)));}});
-document.addEventListener('change',ev=>{const x=ev.target;switch(x.id){case'channel':filters.channel=x.value;limit=25;renderPage();break;case'stock-category':stock.category=x.value;renderPage();break;case'language':if(['en','ar'].includes(x.value)){change(()=>db.settings.language=x.value);shell();getRoute();const langControl=$('#language');if(langControl)langControl.focus({preventScroll:true})}break;case'receipt-auto-print':change(()=>db.settings.receiptAutoPrint=x.checked,'Receipt print preference saved');break;case'customer-account':{const p=findParty(db,'customer',x.value);reg.customerId=p?.id||'';reg.customer=p?.name||'';renderPage();break;}case'negative-stock':change(()=>db.settings.allowNegativeStock=x.checked,'Stock policy saved');break;case'accent':if(/^#[a-f0-9]{6}$/i.test(x.value))change(()=>db.settings.accent=x.value);break;case'live-setting':change(()=>db.settings.live=x.checked);break;case'business-day':daySelected=x.value;renderPage();break;case'raw-from':if(x.value){rawFrom=x.value;renderPage()}break;case'raw-to':if(x.value){rawTo=x.value;renderPage()}break;default:if(dialogState?.type==='split-payment'&&x.name.startsWith('method'))paymentDraft.methods[Number(x.name.slice(6))]=x.value;}});
-document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target, data=new FormData(f), n=name=>Number(data.get(name)), s=name=>String(data.get(name)||'').trim();if(f.id==='party-create'){change(()=>addParty(db,{kind:s('kind'),name:s('name'),contact:s('contact')}),'Account created');return}if(f.id==='supplier-bill'||f.id==='supplier-pay'){const formData={poId:n('purchase'),reference:s('reference'),amount:s('amount')};change(()=>f.id==='supplier-bill'?addSupplierBill(db,formData):paySupplierBill(db,formData),f.id==='supplier-bill'?'Supplier invoice recorded':'Supplier payment recorded');return}if(f.id==='customer-history-form'){const next={customer:s('customer'),from:s('from'),through:s('through')};try{customerHistory([],next.customer,next.from,next.through);customerFilter=next;renderPage();}catch(err){notify(err.message);}return}if(f.id==='shop-form'){if(!s('maxDiscount')||n('maxDiscount')<0||n('maxDiscount')>100){notify('Discount exceeds the allowed limit or is invalid.');return}if(activeShift(db)&&s('currency')!==db.settings.currency){notify('Close the active shift before changing currency.');return}if(!s('name')||!s('location')){notify('Enter a shop name and location.');return}change(()=>Object.assign(db.settings,{name:s('name'),location:s('location'),currency:s('currency'),tax:n('tax'),maxDiscount:n('maxDiscount'),goal:n('goal')}),'Shop settings saved');return}if(f.id!=='panel-form'||!dialogState)return;const {type,id,materialKey,guestId}=dialogState;
+document.addEventListener('change',ev=>{const x=ev.target;if(x.matches('.floor-upload')){void uploadFloor(x);return;}switch(x.id){case'channel':filters.channel=x.value;limit=25;renderPage();break;case'stock-category':stock.category=x.value;renderPage();break;case'language':if(['en','ar'].includes(x.value)){change(()=>db.settings.language=x.value);shell();getRoute();const langControl=$('#language');if(langControl)langControl.focus({preventScroll:true})}break;case'receipt-auto-print':change(()=>db.settings.receiptAutoPrint=x.checked,'Receipt print preference saved');break;case'customer-account':{const p=findParty(db,'customer',x.value);reg.customerId=p?.id||'';reg.customer=p?.name||'';renderPage();break;}case'negative-stock':change(()=>db.settings.allowNegativeStock=x.checked,'Stock policy saved');break;case'accent':if(/^#[a-f0-9]{6}$/i.test(x.value))change(()=>db.settings.accent=x.value);break;case'live-setting':change(()=>db.settings.live=x.checked);break;case'business-day':daySelected=x.value;renderPage();break;case'raw-from':if(x.value){rawFrom=x.value;renderPage()}break;case'raw-to':if(x.value){rawTo=x.value;renderPage()}break;default:if(dialogState?.type==='split-payment'&&x.name.startsWith('method'))paymentDraft.methods[Number(x.name.slice(6))]=x.value;}});
+document.addEventListener('submit',async ev=>{ev.preventDefault();const f=ev.target, data=new FormData(f), n=name=>Number(data.get(name)), s=name=>String(data.get(name)||'').trim();if(f.id==='floor-editor-form'&&dialogState?.area===editingFloor){const {type,id,area}=dialogState;if(change(()=>type==='floor-marker'?moveTableMarker(db,id,n('x'),n('y')):addFloorTable(db,area,s('name'),n('seats')),type==='floor-marker'?'Table position saved':'Table added'))closePanel(true,true);return;}if(f.id==='party-create'){change(()=>addParty(db,{kind:s('kind'),name:s('name'),contact:s('contact')}),'Account created');return}if(f.id==='supplier-bill'||f.id==='supplier-pay'){const formData={poId:n('purchase'),reference:s('reference'),amount:s('amount')};change(()=>f.id==='supplier-bill'?addSupplierBill(db,formData):paySupplierBill(db,formData),f.id==='supplier-bill'?'Supplier invoice recorded':'Supplier payment recorded');return}if(f.id==='customer-history-form'){const next={customer:s('customer'),from:s('from'),through:s('through')};try{customerHistory([],next.customer,next.from,next.through);customerFilter=next;renderPage();}catch(err){notify(err.message);}return}if(f.id==='shop-form'){if(!s('maxDiscount')||n('maxDiscount')<0||n('maxDiscount')>100){notify('Discount exceeds the allowed limit or is invalid.');return}if(activeShift(db)&&s('currency')!==db.settings.currency){notify('Close the active shift before changing currency.');return}if(!s('name')||!s('location')){notify('Enter a shop name and location.');return}change(()=>Object.assign(db.settings,{name:s('name'),location:s('location'),currency:s('currency'),tax:n('tax'),maxDiscount:n('maxDiscount'),goal:n('goal')}),'Shop settings saved');return}if(f.id!=='panel-form'||!dialogState)return;const {type,id,materialKey,guestId}=dialogState;
  if(['new-booking','new-waitlist','seat-guest','cancel-arrival','merge-tables'].includes(type)){
   const result=change(()=>{
    if(type==='new-booking')return bookTable(db,{name:s('guest'),party:n('party'),table:s('table'),date:s('date'),time:s('time'),duration:n('duration')});
