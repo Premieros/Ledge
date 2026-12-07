@@ -2,6 +2,7 @@
 // No real customer, legacy order, financial, or inventory state is loaded or written.
 import {industryLinks,industryPages} from './industry-view.mjs';
 import {parseBranchWorkbook} from './branch-xlsx.mjs';
+import {outletSnapshots,compareOutlets,dailyForMonth,calendarMonths,fingerprint,addSources} from './branch-batch.mjs';
 const root=document.getElementById('app');
 document.body.classList.add('food-activity');
 const oldSettings=()=>{try{return JSON.parse(localStorage.getItem('ledge-restaurant-v1'))?.settings||{};}catch{return {};}};
@@ -23,17 +24,24 @@ const table=(headers,body,title)=>'<div class="tablewrap"><table aria-label="'+t
 const cards=(rows,cols=rows.length)=>'<section class="cards" style="--cols:'+cols+'">'+rows.map(([name,value,msg])=>'<article class="card"><label>'+e(name)+'</label><strong>'+e(value)+'</strong><small>'+e(msg)+'</small></article>').join('')+'</section>';
 const empty=(s,cols=1)=>'<tr><td class="empty" colspan="'+cols+'">'+s+'</td></tr>';
 
-const sample=()=>'<div class="surface tools industry-note"><strong>'+e(imported?t('مصدر البيانات: ','Source: ')+imported.name:t('مصدر البيانات: Excel الفرع','Source: branch Excel'))+'</strong><small>'+e(imported?t('البيانات مقروءة محليًا فقط، ومفيش ترحيل لفواتير أو مخزون.','Local import only; no invoices or stock updates are posted.'):t('اختار ملف الفرع لعرض بياناته. مفيش بيانات افتراضية.','Choose the branch workbook to display its data. No sample records.'))+'</small></div>';
+const sample=()=>'<div class="surface tools industry-note"><strong>'+e(selected?t('الفرع: ','Outlet: ')+selected.name:sources.length?t('ملفات الفروع • ','Branch files • ')+outlets().length:t('مصدر البيانات: Excel الفروع','Source: branch workbooks'))+'</strong><small>'+e(sources.length?t('عرض محلي حسب تواريخ الملفات، بدون ترحيل أو رفع البيانات.','Local workbook data; no posting or uploads.'):t('اختار ملفات الفروع لعرض بياناتها. مفيش إفتراضات لبيانات مش مسجلة.','Choose branch workbooks. Missing data is not invented.'))+'</small></div>';
 const workflow=()=>[
  ['overview',t('لوحة الإدارة','Overview'),'grid'],['register',t('بيع التوزيع','Distribution sales'),'bag'],
  ['branch-sales',t('مبيعات الفروع','Branch sales'),'chart'],
  ...industryLinks(ar),
  ['products',t('المخزون','Stock'),'cube'],['stock-transfers',t('تحويلات المخازن','Stock transfers'),'truck'],['cash',t('الخزنة والتحصيل','Treasury & collections'),'receipt']
 ];
-const importKey='ledge-branch-excel-local-v1';
-let imported;
-try{const x=JSON.parse(localStorage.getItem(importKey));imported=x?.version===1&&Array.isArray(x.products)?x:null;}catch{imported=null;}
-let importStatus='',reading=false;
+const importKey='ledge-branch-excel-local-v2';
+let sources=[];
+try{
+ const x=JSON.parse(localStorage.getItem(importKey)||localStorage.getItem('ledge-branch-excel-local-v1'));
+ sources=x?.version===2&&Array.isArray(x.files)?x.files:x?.version===1&&Array.isArray(x.products)?[x]:[];
+}catch{}
+let importStatus='',reading=false,branchId='',period=calendarMonths(sources)[0]||'';
+let imported=null,selected=null;
+const outlets=()=>outletSnapshots(sources);
+function choose(){const list=outlets();selected=list.find(x=>x.id===branchId)??(list.length===1?list[0]:null);imported=selected?.latest??null;}
+choose();
 const listProducts=()=>imported?.products.map(p=>[p.sku,p.category,p.name,p.name,'▣',p.boxes,p.wholesaleBox,p.retailBox,p.wholesaleCarton,p.retailCarton])??[];
 const hints=[
  ['factory','تشغيلة وتعبئة وصلاحية','Batches, packaging and shelf dates','cube'],
@@ -66,7 +74,7 @@ function register(){
  return intro(t('توزيع المنتجات','FOOD DISTRIBUTION'),t('بيع التوزيع','Distribution sales'),t('اختار الصنف بالكرتونة أو العلبة وراجع أمر البيع قبل التنفيذ.','Build an example order by carton or box.'),link(t('المناديب','Representatives'),'representatives','','receipt')+link(t('مبيعات الفروع','Branch sales'),'branch-sales','','chart'))+sample()+
  '<div class="twocol register-layout"><div class="register-catalog"><div class="register-command surface"><div class="row food-controls">'+channelTabs+unitTabs+'</div><div class="row register-search-row"><input type="search" id="food-search" aria-label="'+t('بحث عن صنف','Find a product')+'" placeholder="'+t('الاسم أو الكود','Name or code')+'" value="'+e(search)+'">'+displayTabs+'</div><div class="row">'+catTabs+'</div></div>'+
  '<div class="product-grid register-menu '+(packing==='compact'?'compact-menu':'')+'">'+filtered.map(p=>'<article class="pos-product-frame"><button type="button" class="product" data-do="add" data-value="'+p[0]+'"><span class="thumb" aria-hidden="true">'+e(p[4])+'</span><span class="pos-product-copy"><strong>'+e(itemName(p))+'</strong><small>'+e(p[0])+' · '+(p[5]!=null?p[5]+' '+t('علبة في الكرتونة','boxes per carton'):t('تعبئة غير مسجلة','Packaging not recorded'))+'</small></span><span class="numeric">'+money(price(p,unit))+'</span><span class="pos-add" aria-hidden="true">+</span></button></article>').join('')+'</div>'+
- (!filtered.length?'<p class="empty">'+t(imported?'مفيش أصناف مطابقة.':'استورد Excel لعرض الأصناف.','No matching products or workbook not imported.')+'</p>':'')+'</div>'+
+ (!filtered.length?'<p class="empty">'+t(imported?'مفيش أصناف مطابقة.':sources.length?'اختار الفرع من أعلى الشاشة لعرض أصنافه وأسعاره.':'استورد Excel لعرض الأصناف.','No matching products or workbook not imported.')+'</p>':'')+'</div>'+
  '<section class="surface panelpad ticket" id="food-ticket"><h2>'+t('مسودة أمر بيع','Draft order')+'</h2><small>'+t('الأمر للتجربة فقط ومش بيتسجل.','A preview only. This order is not saved.')+'</small>'+
  (rows.length?rows.map(({key,p,unit,qty})=>'<div class="line food-draft-row"><span><strong>'+e(itemName(p))+'</strong><br><small>'+e(unitName(unit))+'</small></span><div class="row">'+action('−','minus',key,'',t('تقليل الكمية','Decrease quantity'))+'<strong>'+qty+'</strong>'+action('+','plus',key,'',t('زيادة الكمية','Increase quantity'))+'</div><b>'+money(price(p,unit)==null?null:price(p,unit)*qty)+'</b></div>').join(''):'<p class="empty">'+t('اضغط على صنف لإضافته للطلب.','Tap a product to add it to the order.')+'</p>')+
  '<dl class="summary"><dt class="total">'+t('إجمالي المثال','Example total')+'</dt><dd class="total">'+money(!rows.length||rows.some(l=>price(l.p,l.unit)==null)?null:rows.reduce((s,l)=>s+price(l.p,l.unit)*l.qty,0))+'</dd></dl>'+
@@ -76,10 +84,17 @@ const drow=values=>'<tr>'+values.map(x=>'<td>'+e(x??'—')+'</td>').join('')+'</
 function gridReport(name,cols,rows,message){
  return '<section class="surface panelpad industry-panel"><h2>'+e(name)+'</h2>'+table(cols.map(e),rows.map(drow).join('')||empty(e(message),cols.length),e(name))+'</section>';
 }
+const options=(pairs,current)=>pairs.map(([k,label])=>'<option value="'+e(k)+'" '+(k===current?'selected':'')+'>'+e(label)+'</option>').join('');
+function periodControls(){
+ const m=calendarMonths(sources);if(!m.length)return '';
+ return '<div class="surface tools industry-tools"><label class="form">'+t('شهر التقرير','Report month')+'<select id="workbook-period">'+options(m.map(x=>[x,x]),period)+'</select></label></div>';
+}
 function branchSales(){
- const rows=(imported?.daily||[]).map(r=>[r.date,money(r.sales),money(r.deposit),money(r.debt)]);
- return intro(t('الإدارة','MANAGEMENT'),t('مبيعات الفروع','Branch sales'),t('المبيعات والتوريد والمديونية من ورقة «توريدات». ده مش تقرير تحصيل العملاء.','Sales, remittance and debt from the workbook remittances sheet.'),link(t('الخزنة والتحصيل','Treasury & collections'),'cash','','receipt'))+sample()+
- gridReport(t('المبيعات والتوريد اليومي','Daily sales and remittance'),[t('التاريخ','Date'),t('المبيعات','Sales'),t('توريد المندوبين','Rep remittance'),t('مديونية آخر اليوم','Closing debt')],rows,t('استورد Excel لعرض مبيعات الفرع.','Import Excel to see branch sales.'));
+ const all=compareOutlets(sources,period);
+ const rows=selected?dailyForMonth(selected.sources,period).map(r=>[r.date,money(r.sales),money(r.deposit),money(r.debt)]):all.map(r=>[r.name,money(r.sales),money(r.deposit),money(r.debt),r.debtDate,r.activeDays]);
+ const heads=selected?[t('التاريخ','Date'),t('المبيعات','Sales'),t('توريد المندوبين','Rep remittance'),t('مديونية آخر اليوم','Closing debt')]:[t('الفرع','Outlet'),t('المبيعات في الشهر','Monthly sales'),t('التوريد في الشهر','Monthly remittance'),t('المديونية المسجلة','Recorded debt'),t('تاريخ رصيد المديونية','Debt snapshot date'),t('أيام فيها حركة','Days with activity')];
+ return intro(t('الإدارة','MANAGEMENT'),t('مبيعات الفروع','Branch sales'),t('المبيعات والتوريد من ورقة «توريدات». تاريخ المديونية معروض لكل فرع ومش مجموع الأرصدة اليومية.','Sales and remittances from the remittances sheet. Debt is shown with its date, not summed by day.'),link(t('الخزنة والتحصيل','Treasury & collections'),'cash','','receipt'))+sample()+periodControls()+
+ gridReport(selected?t('المبيعات والتوريد اليومي','Daily sales and remittance'):t('مقارنة الفروع','Outlet comparison'),heads,rows,t('مفيش سجلات متاحة للفترة دي.','No records available for this period.'));
 }
 function transfers(){
  const rows=(imported?.transfers||[]).map(x=>[x.date,x.incomingFactory,x.incomingBranches,x.outgoingBranches,x.returnFactory]);
@@ -92,7 +107,7 @@ function stock(){
  gridReport(t('الجرد المسجل','Recorded count'),[t('الصنف','Product'),t('الدفتري','Book stock'),t('الفعلي','Actual count'),t('الفرق','Variance')],rows,t('استورد Excel لعرض الجرد.','Import Excel to see the stock count.'));
 }
 function cash(){
- const rows=(imported?.daily||[]).filter(x=>x.deposit!=null).map(x=>[x.date,money(x.deposit)]);
+ const rows=(selected?dailyForMonth(selected.sources,period):[]).filter(x=>x.deposit!=null).map(x=>[x.date,money(x.deposit)]);
  return intro(t('المالية','FINANCE'),t('الخزنة والتحصيل','Treasury & collections'),t('المبلغ اللي المندوب ورّده للفرع منفصل عن المبلغ اللي دفعه العميل.','Representative remittance is distinct from a customer receipt.'),link(t('مبيعات الفروع','Branch sales'),'branch-sales','','chart'))+sample()+
  gridReport(t('توريد الفرع كما هو مسجل','Recorded branch remittance'),[t('التاريخ','Date'),t('توريد المندوبين','Rep remittance')],rows,t('مافيش توريدات مستوردة.','No remittances imported.'));
 }
@@ -100,21 +115,33 @@ function branchOperations(){
  const reps=imported?.reps||[];
  if(route==='factory')return intro(t('المصنع والتوزيع','FACTORY & DISTRIBUTION'),t('مصنع البسكويت','Biscuit factory'),t('ملف الفرع فيه استقبال مخزون، مش تشغيلات الإنتاج في المصنع.','The branch workbook does not contain actual production batches.'),link(t('وارد المصنع للفرع','Factory receipts'),'stock-transfers','','truck'))+sample();
  if(route==='branches')return intro(t('شبكة التوزيع','DISTRIBUTION'),t('الفروع','Branches'),t('الموقع المعروض من ملف الفرع اللي استوردته.','The outlet is taken from the imported workbook.'),link(t('مناديب الفرع','Branch representatives'),'representatives','','receipt'))+sample()+
- gridReport(t('الفروع المستوردة','Imported outlets'),[t('مصدر الفرع','Outlet source'),t('المناديب المسجلون','Recorded representatives')],imported?[[imported.name,reps.length]]:[],t('استورد ملف الفرع أولًا.','Import a branch workbook first.'));
+ gridReport(t('الفروع المستوردة','Imported outlets'),[t('مصدر الفرع','Outlet source'),t('المناديب المسجلون','Recorded representatives')],outlets().map(x=>[x.name,x.latest.reps.length]),t('استورد ملف الفرع أولًا.','Import a branch workbook first.'));
  if(route==='representatives')return intro(t('شبكة التوزيع','DISTRIBUTION'),t('مناديب البيع','Sales representatives'),t('التعيين كما ورد في ورقة «الفرع».','Assignments from the branch sheet.'),link(t('السيارات','Vehicles'),'fleet','','truck'))+sample()+
  gridReport(t('مناديب الفرع','Outlet representatives'),[t('الرقم','Code'),t('المندوب','Representative'),t('نوع البيع','Channel'),t('السيارة','Vehicle')],reps.map(x=>[x.code,x.name,x.channel,x.vehicle]),t('لا توجد بيانات مناديب مستوردة.','No representatives imported.'));
  return intro(t('شبكة التوزيع','DISTRIBUTION'),t('السيارات','Vehicles'),t('تُعرض السيارات المسندة فعليًا فقط، من غير استنتاج خط سير أو حالة.','Only recorded vehicle assignments are shown; no inferred route or status.'),link(t('المناديب','Representatives'),'representatives','','receipt'))+sample()+
  gridReport(t('السيارات المسندة','Assigned vehicles'),[t('السيارة','Vehicle'),t('المندوب','Representative')],reps.filter(r=>r.vehicle).map(r=>[r.vehicle,r.name]),t('مفيش سيارة مسندة في البيانات المستوردة.','No assigned vehicles in the imported data.'));
 }
-async function importFile(file){
- if(!file||reading)return;reading=true;importStatus=t('جاري قراءة Excel محليًا…','Reading Excel locally…');render();
+async function importFiles(list){
+ const files=Array.from(list||[]);if(!files.length||reading)return;
+ if(files.length>20){importStatus=t('اختار ٢٠ ملف أو أقل في الدفعة.','Choose at most 20 workbooks at a time.');render();return;}
+ reading=true;importStatus=t('جاري قراءة ملفات Excel في المتصفح…','Reading Excel workbooks locally…');render();
+ const staged=[],errors=[],seen=new Set(sources.flatMap(f=>f.digest?[f.digest]:[]));let already=0;
  try{
-  const next=await parseBranchWorkbook(file);
-  imported=next;draft.clear();category='';search='';
-  try{localStorage.setItem(importKey,JSON.stringify(next));importStatus=t('اتحمّلت بيانات الفرع في المتصفح ده فقط.','Branch data loaded in this browser only.');}
-  catch{importStatus=t('البيانات اتعرضت، لكن المتصفح منع الحفظ المحلي.','Data displayed, but browser storage was unavailable.');}
- }catch(err){importStatus=err.message||t('تعذر استيراد الملف.','Could not import the workbook.');}
- finally{reading=false;render();}
+  for(const file of files){
+   try{
+    if(file.size>12e6)throw Error(t('الملف أكبر من الحد المدعوم.','Workbook is too large.'));
+    const digest=await fingerprint(file);
+    if(seen.has(digest)){already++;continue;}
+    const next=await parseBranchWorkbook(file);seen.add(digest);staged.push({...next,digest});
+   }catch(err){errors.push(file.name+': '+(err.message||t('تعذر فتح الملف.','Could not open workbook.')));}
+  }
+  const result=addSources(sources,staged);sources=result.files;choose();draft.clear();category='';search='';
+  const m=calendarMonths(sources);if(result.added||!m.includes(period))period=m[0]||'';
+  importStatus=t('ملفات جديدة: ','New files: ')+result.added+' · '+t('مكررة: ','Duplicates: ')+(result.duplicate+already);
+  if(errors.length)importStatus+=' · '+errors.join(' | ');
+  try{localStorage.setItem(importKey,JSON.stringify({version:2,files:sources}));}
+  catch{importStatus+=' · '+t('تعذر الحفظ في المتصفح؛ البيانات متاحة حتى إغلاق الصفحة.','Browser storage was unavailable; data is available until this page closes.');}
+ }finally{reading=false;render();}
 }
 function render(inside=false){
  appearance();
@@ -124,9 +151,10 @@ function render(inside=false){
  if(hash!==route)history.replaceState(null,'','#'+route);
  document.querySelector('.skip').textContent=t('انتقل إلى المحتوى','Skip to content');
  document.title='Ledge · '+nav.find(x=>x[0]===route)[1];
+ const choices=outlets();const branchControl=choices.length>1?'<label class="food-outlet"><span>'+t('الفرع','Outlet')+'</span><select id="workbook-outlet" aria-label="'+t('اختيار الفرع','Choose outlet')+'">'+options([['',t('كل الفروع','All outlets')],...choices.map(x=>[x.id,x.name])],branchId)+'</select></label>':'';
  const mainContent=industryPages.includes(route)?branchOperations():({overview,register,products:stock,cash,'branch-sales':branchSales,'stock-transfers':transfers}[route])();
  if(inside&&document.querySelector('#main'))document.querySelector('#main').innerHTML=mainContent;
- else root.innerHTML='<nav class="rail" aria-label="'+t('القائمة الرئيسية','Main navigation')+'"><a class="mark" href="#overview" aria-label="Ledge">L</a>'+nav.map(([r,name,icon])=>'<a class="navlink '+r+'" href="#'+r+'" '+(r===route?'aria-current="page"':'')+'>'+I(icon)+'<span>'+e(name)+'</span></a>').join('')+'</nav><header class="food-header"><a class="wordmark" href="#overview">Ledge</a><span class="shop"><i class="dot"></i><b>'+t('مصنع البسكويت والتوزيع','Biscuit factory & distribution')+'</b></span><div class="head-actions">'+action(t('استيراد Excel','Import Excel'),'import','','lime')+action(ar?'EN':'العربية','language')+action(dark?'☀':'◐','theme','', '',t('تبديل المظهر','Switch theme'))+link(t('بيع توزيعي','Distribution sale'),'register','lime','bag')+'</div></header><main id="main" tabindex="-1">'+mainContent+'</main><input id="branch-excel" type="file" accept=".xlsx" hidden><span id="import-status" class="food-import-status" role="status">'+e(importStatus)+'</span>';
+ else root.innerHTML='<nav class="rail" aria-label="'+t('القائمة الرئيسية','Main navigation')+'"><a class="mark" href="#overview" aria-label="Ledge">L</a>'+nav.map(([r,name,icon])=>'<a class="navlink '+r+'" href="#'+r+'" '+(r===route?'aria-current="page"':'')+'>'+I(icon)+'<span>'+e(name)+'</span></a>').join('')+'</nav><header class="food-header"><a class="wordmark" href="#overview">Ledge</a><span class="shop"><i class="dot"></i><b>'+t('مصنع البسكويت والتوزيع','Biscuit factory & distribution')+'</b></span><div class="head-actions">'+action(t('استيراد Excel','Import Excel'),'import','','lime')+action(ar?'EN':'العربية','language')+action(dark?'☀':'◐','theme','', '',t('تبديل المظهر','Switch theme'))+link(t('بيع توزيعي','Distribution sale'),'register','lime','bag')+'</div></header><main id="main" tabindex="-1">'+branchControl+mainContent+'</main><input id="branch-excel" type="file" accept=".xlsx" multiple hidden><span id="import-status" class="food-import-status" role="status">'+e(importStatus)+'</span>';
  document.querySelectorAll('.responsive-table').forEach(table=>{
   const heads=[...table.querySelectorAll('th')].map(x=>x.textContent);
   table.querySelectorAll('tbody tr').forEach(tr=>[...tr.cells].forEach((x,i)=>{if(i&&x.colSpan===1)x.dataset.column=heads[i];}));
@@ -149,7 +177,11 @@ root.addEventListener('click',event=>{
  render(true);
  const next=[...root.querySelectorAll('[data-do]')].find(x=>x.dataset.do===act&&x.dataset.value===value);next?.focus({preventScroll:true});
 });
-root.addEventListener('change',event=>{if(event.target.id==='branch-excel')void importFile(event.target.files[0]);});
+root.addEventListener('change',event=>{
+ if(event.target.id==='branch-excel'){void importFiles(Array.from(event.target.files));return;}
+ if(event.target.id==='workbook-outlet'){branchId=event.target.value;choose();draft.clear();search='';category='';render();document.getElementById('workbook-outlet')?.focus();return;}
+ if(event.target.id==='workbook-period'){period=event.target.value;render();document.getElementById('workbook-period')?.focus();}
+});
 root.addEventListener('input',event=>{
  if(event.target.id!=='food-search')return;
  search=event.target.value;const caret=event.target.selectionStart;
