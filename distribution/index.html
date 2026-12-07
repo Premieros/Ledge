@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#102923">
+<meta name="description" content="معاينة خاصة لإدارة مصنع البسكويت وتوزيع المحافظات.">
+<title>Ledge — المصنع والتوزيع</title><link rel="stylesheet" href="./style.css"><script type="module" src="./app.mjs"></script>
+</head><body>
+<a class="skip" href="#main">اذهب إلى المحتوى</a>
+<aside class="rail" id="dist-rail" hidden><a class="brand" href="#overview"><span class="brand-mark" aria-hidden="true">L</span><span><b>Ledge</b><small>المصنع والتوزيع</small></span></a>
+<p class="rail-caption">مساحة التشغيل</p><nav id="nav" aria-label="التنقل"></nav><p class="rail-footer">◌ بيانات تجريبية فقط</p></aside>
+<section class="auth-card" id="auth" hidden>
+ <p class="pill">Ledge • نفس حساب التشغيل</p><h1>المصنع والتوزيع</h1>
+ <p class="muted">سجّل دخولك بحساب مدير Ledge الحالي. دي وحدة تجريبية ببيانات افتراضية.</p>
+ <form id="dist-login"><label>اسم المستخدم<input name="username" autocomplete="username" maxlength="40" required dir="ltr"></label><label>كلمة المرور<input name="password" type="password" autocomplete="current-password" maxlength="200" required dir="ltr"></label><button class="primary" type="submit">دخول</button></form>
+ <p id="auth-status" role="status">جاري التحقق من الجلسة…</p><a href="/shared.html">واجهة المطعم السابقة</a>
+ </section>
+ <div class="frame" id="dist-frame" hidden>
+<header><div><small>الشركة / التشغيل</small><b id="crumb">مركز التشغيل</b></div><div class="head-actions"><a class="back" href="/shared.html">المطعم</a><button type="button" id="logout">خروج</button><label class="branch-filter"><span>نطاق العرض</span> <select id="filter-branch" aria-label="نطاق العرض"></select></label><button id="theme" title="تبديل المظهر" type="button" aria-label="تبديل المظهر">◐</button></div></header>
+<main id="main" tabindex="-1"><div id="content"></div></main></div>
+<dialog id="dialog" aria-labelledby="dialog-title"><form id="command-form"><div class="dialog-head"><div><p>عملية تجريبية</p><h2 id="dialog-title"></h2></div><button aria-label="إغلاق" type="button" id="close">×</button></div><div id="fields"></div><p id="form-error" role="alert"></p><div class="dialog-foot"><button type="button" id="cancel">رجوع</button><button class="primary" type="submit" id="confirm">تسجيل العملية</button></div></form></dialog>
+<output id="toast" role="status" aria-live="polite"></output>
+</body></html>

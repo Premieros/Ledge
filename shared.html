@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1">
+ <meta name="theme-color" content="#f0f1e9">
+ <title>Ledge | لوحة الطلبات المشتركة</title>
+ <link rel="stylesheet" href="./styles.css">
+ <link rel="stylesheet" href="./shared.css">
+ <script type="module" src="./shared.mjs"></script>
+</head>
+<body class="shared-design">
+<nav class="rail" id="nav" aria-label="التنقل" hidden>
+ <a class="mark" href="#overview" aria-label="Ledge">L</a>
+ <a class="navlink" href="#overview" data-view="overview"><span aria-hidden="true">◈</span><span>نظرة عامة</span></a>
+ <a class="navlink" href="#register" data-view="register"><span aria-hidden="true">▦</span><span>شاشة البيع</span></a>
+ <a class="navlink" href="#floor" data-view="floor"><span aria-hidden="true">◫</span><span>الصالة</span></a>
+ <a class="navlink" href="#kitchen" data-view="kitchen"><span aria-hidden="true">▤</span><span>المطبخ</span></a>
+ <a class="navlink" href="#warehouse" data-view="warehouse" hidden><span aria-hidden="true">↔</span><span>التحويلات</span></a>
+ <a class="navlink" href="#audit" data-view="audit"><span aria-hidden="true">☷</span><span>السجل</span></a>
+</nav>
+<header>
+ <span class="wordmark" dir="ltr">Ledge</span>
+ <span class="shop"><i class="dot"></i><b>تشغيل مشترك</b></span>
+ <div class="head-actions">
+  <span id="live" class="pill" hidden></span><span id="staff" class="muted" hidden></span>
+  <button class="btn" id="theme" type="button" aria-label="تبديل المظهر">المظهر</button>
+  <button class="btn" id="logout" type="button" hidden>خروج</button>
+ </div>
+</header>
+<main id="main">
+ <section id="login-pane" class="surface panelpad sign-in">
+  <span class="shared-eyebrow">Ledge • RESTAURANT</span>
+  <h1>دخول فريق المطعم</h1>
+  <p class="muted">شاشة البيع ومتابعة طلبات المطبخ في مكان واحد.</p>
+  <form id="login">
+   <label class="form">اسم المستخدم <input name="username" required autocomplete="username" maxlength="40" dir="ltr"></label>
+   <label class="form">كلمة المرور <input name="password" type="password" required autocomplete="current-password" maxlength="200" dir="ltr"></label>
+   <button class="btn lime" type="submit">دخول</button>
+  </form>
+ </section>
+ <section id="workspace" hidden aria-label="لوحة الطلبات المشتركة">
+  <div class="tools shared-scope"><span class="pill green">معاينة</span><small>تزامن حقيقي للطلبات. الدفع والمخزون خارج المعاينة.</small></div>
+  <div class="shared-title"><span id="eyebrow" class="shared-eyebrow"></span><h1 id="headline"></h1><p id="subtitle" class="muted"></p></div>
+  <section id="kpis" class="register-kpis route-motion" aria-label="مؤشرات الطلبات"></section>
+  <section id="overview" hidden>
+   <div id="manager-overview" hidden></div>
+   <div id="restaurant-overview">
+   <div id="shortcuts" class="shared-shortcuts"></div>
+   <section class="surface panelpad"><h2>الطلبات المفتوحة</h2><div id="open-tickets"></div></section>
+   </div>
+  </section>
+  <section id="register" class="twocol register-layout" hidden>
+   <div class="register-catalog">
+    <div class="surface register-command">
+     <div class="row register-search-row">
+      <input id="search" type="search" placeholder="ابحث عن صنف" aria-label="ابحث عن صنف">
+      <div class="seg" role="group" aria-label="عرض الأصناف"><button type="button" data-density="cards" aria-pressed="true">بطاقات</button><button type="button" data-density="compact" aria-pressed="false">مختصر</button></div>
+     </div>
+     <div class="seg shared-categories" id="categories" role="group" aria-label="التصنيفات"></div>
+    </div>
+    <section id="favorites" class="favorite-rail" hidden><div class="metric-strip-title"><h2>المفضلة</h2></div><div id="favorite-grid" class="favorite-grid"></div></section>
+    <div id="catalog" class="product-grid register-menu route-motion"></div>
+   </div>
+   <section class="surface panelpad ticket" id="register-ticket" tabindex="-1">
+    <h2>الطلب الحالي</h2>
+    <form id="dispatch">
+     <div class="shared-form-row">
+      <label class="form">نوع الخدمة<select name="type"><option value="dine_in">صالة</option><option value="takeaway">تيك أواي</option></select></label>
+      <label class="form" id="table-field">الطاولة<select name="tableId" required></select></label>
+     </div>
+     <div id="draft"></div>
+     <div class="dialog-actions ticket-ops">
+      <button class="btn lime" type="submit" id="send">إرسال للمطبخ</button>
+      <button class="btn" type="button" id="retry" hidden>إعادة المحاولة بنفس الطلب</button>
+     </div>
+    </form>
+   </section>
+  </section>
+  <section id="floor" hidden><div id="tables" class="shared-floor"></div></section>
+  <section id="kitchen" hidden>
+   <div class="surface tools"><label>المحطة <select id="station"><option value="">كل المحطات</option><option value="Kitchen">المطبخ</option><option value="Grill">الشواية</option><option value="Bar">المشروبات</option></select></label></div>
+   <div id="board" class="kitchen-board"></div>
+  </section>
+  <section id="warehouse" hidden></section>
+  <section id="audit-view" class="surface panelpad" hidden><button id="read-audit" class="btn" type="button">تحديث السجل</button><div id="audit"></div></section>
+ </section>
+</main>
+<output id="notice" role="status" aria-live="polite"></output>
+</body>
+</html>

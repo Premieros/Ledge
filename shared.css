@@ -1,0 +1,57 @@
+/* Same design tokens, shell, product cards, and kitchen columns as the Ledge demo. */
+[hidden]{display:none!important}
+.shared-design .head-actions{margin-inline-start:auto;min-width:0}
+.shared-design .head-actions .btn{color:var(--ink);background:var(--surface)}
+.shared-design .head-actions b,.shared-design .head-actions span{overflow-wrap:anywhere}
+.shared-design .shop{white-space:nowrap}
+.shared-design .rail .navlink{min-height:59px}
+.shared-design .rail .navlink>span:first-child{font-size:22px;font-weight:800}
+.shared-design .rail .mark{font-weight:950;font-size:25px}
+.shared-design .sign-in{max-width:520px;margin:8vh auto 0;padding:clamp(22px,4vw,42px)}
+.shared-design .sign-in .form{margin-block:15px}
+.shared-design .sign-in form>.btn{width:100%;margin-top:10px}
+.shared-design .shared-eyebrow{font-size:12px;font-weight:800;letter-spacing:.045em;color:var(--green)}
+.shared-design .shared-scope{padding:0;margin-bottom:16px;min-height:auto}
+.shared-design .shared-title h1{margin:.25rem 0 .15rem}
+.shared-design .shared-title{margin-bottom:16px}
+.shared-design .shared-title p{margin:0}
+.shared-design .shared-form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.shared-design .shared-form-row select{width:100%;max-width:100%}
+.shared-design .shared-shortcuts,.shared-design .shared-floor{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px;margin-bottom:14px}
+.shared-design .shared-shortcuts a,.shared-design .floor-tile{display:grid;align-content:start;gap:6px;text-align:start;padding:15px}
+.shared-design .floor-tile small{color:var(--muted)}
+.shared-design .thumb{display:grid;place-items:center}
+.shared-design .draft-line{padding-block:8px;border-bottom:1px solid var(--border)}
+.shared-design .draft-line input{width:100%;margin-top:6px}
+.shared-design .draft-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.shared-design .draft-head button{min-width:36px}
+.shared-design #send{width:100%}
+.shared-design .kitchen-board{margin-top:10px}
+.shared-design .kds-ticket p{margin:.35em 0}
+.shared-design .kds-ticket button{width:100%;margin-top:6px}
+.shared-design .shared-categories{max-width:100%;overflow:auto}
+.shared-design .shared-categories button{white-space:nowrap}
+.shared-design .register-command{min-width:0}
+.shared-design .shared-shortcuts a{text-decoration:none;color:var(--ink)}
+.shared-design #notice:empty{display:none}
+.shared-design .seg button[aria-pressed=true]{font-weight:800;background:var(--accent);color:#182207}
+.shared-design .pos-mini strong{padding-inline-start:4px}
+.shared-design .chart-mini{padding-block:10px}
+.shared-design .chart-mini .line{min-height:40px}
+.shared-design .shared-floor .floor-tile:disabled{opacity:.8}
+@media(max-width:600px){.shared-design header{gap:5px}.shared-design .head-actions{gap:4px}.shared-design .head-actions .btn{padding-inline:8px}.shared-design .head-actions .muted,.shared-design .shop{display:none}.shared-design .register-search-row{flex-wrap:wrap}.shared-design .register-search-row input{width:100%;min-width:0}.shared-design .sign-in{margin:4vh 0 0}}
+@media(prefers-reduced-motion:reduce){.shared-design .route-motion .pos-product-frame,.shared-design .route-motion .pos-mini{animation:none}}
+.shared-design:not(.signed-in) main{margin-inline:0}
+.shared-design:not(.signed-in) header{margin-inline:0}
+.shared-design .sign-in input{width:100%}
+.shared-design .kds-ticket{overflow-wrap:anywhere}
+.shared-design .compact-menu .product .pos-add{margin-inline-start:auto}
+.shared-design #notice:not(:empty){display:block;opacity:1;visibility:visible;max-width:min(94vw,540px);white-space:normal;pointer-events:none}
+.shared-report-controls{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px}
+.shared-report-controls .form{display:grid;gap:3px;flex:1 1 130px;margin:0;min-width:0}
+.shared-report-controls select,.shared-report-controls input{width:100%;min-width:0}
+.shared-report-controls>.btn{white-space:nowrap}
+.shared-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin-bottom:12px}
+.shared-metric{display:grid;gap:4px}.shared-metric strong{font-size:clamp(22px,3vw,30px);font-variant-numeric:tabular-nums}
+.shared-report-scroll{overflow:auto;max-width:100%}.shared-report-scroll table{width:100%;min-width:510px}
+.shared-report-scroll th,.shared-report-scroll td{padding:9px 10px;white-space:nowrap}

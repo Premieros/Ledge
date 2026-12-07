@@ -1,0 +1,9 @@
+/data/
+/node_modules/
+*.pem
+/dist/
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+.env
+.env.*

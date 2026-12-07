@@ -48,3 +48,27 @@ This browser-local app implements selected function flows from the references, n
 ### Register presentation and Cairo typography
 
 The register layout uses independently built UI patterns from the Adminium POS reference: quick favorites, catalog tile pinning, card/compact density, and a persistent order ticket. Live operation counts are sourced from current demo tickets and the active drawer, not from the historical sales period. Changes animate only where values actually change, and all motion honors reduced-motion preferences. The locally served Arabic and Latin subsets of [Cairo](https://fonts.google.com/specimen/Cairo) are distributed with their [SIL Open Font License](fonts/OFL-Cairo.txt).
+
+## Shared kitchen pilot (separate from the GitHub Pages demo)
+
+The single-venue Node.js 24 pilot runs against the dedicated **Ledge** Supabase PostgreSQL project, not Premier. It shares **dispatch, kitchen progress, serving, and the manager audit view**, not payments, inventory, or printer integrations. The GitHub Pages demo remains browser-local. Neither browser-local nor SQLite pilot records are imported automatically.
+
+1. Install the locked dependencies with `npm ci`. The migration in `supabase/migrations` creates a private `ledge_kitchen` schema, Row Level Security, and a dedicated `ledge_runtime` role. Do not run it against Premier or an unrelated project. Do not add this schema to the Data API.
+2. Before deployment, enable LOGIN for `ledge_runtime` with a strong random password through a private administrative connection. Store the URL as the server-only secret `LEDGE_DATABASE_URL`, using the Ledge project's **direct or session-mode** [connection string](https://supabase.com/docs/guides/database/connecting-to-postgres), port 5432. Use `ledge_runtime` for a direct connection, or `ledge_runtime.azuulxhfpzptkvynhspp` for the session pooler. Do not use `postgres`, a service key, URL options, or unverified certificates. If the runtime needs a trusted certificate bundle, set `LEDGE_DB_CA_FILE` to its file path. Keep URLs and credentials out of browser assets, GitHub, and logs.
+3. Keep a private account manifest outside the repository (array of objects with `login`, `label`, `role` and unique `password` of 12+ characters). Roles: `register`, `kitchen`, and `manager`. Run `node server/add-users.mjs < /path/to/private-accounts.json` with the same connection secret as the server.
+4. Start with `npm start` and open `http://127.0.0.1:4174/`. Use separate browser profiles to dispatch as cashier, set preparing then ready as kitchen, and mark served as cashier. For an independent deployment, set `LEDGE_HTTPS=1` and `LEDGE_ORIGIN` to the exact HTTPS origin; use a trusted reverse proxy and avoid exposing the plain HTTP port. Hosting and operational backup schedules are not provisioned here.
+5. For an offline developer demo only, explicitly set `LEDGE_LOCAL_SQLITE=1` on both commands above (optional `LEDGE_DB` path). With neither database setting, the server refuses to start rather than silently saving to a local file.
+
+Run `npm test` for the default offline suite. CI also runs the same HTTP flow against a clean PostgreSQL 17 instance under the restricted runtime role. The board closes a kitchen ticket once all lines are served; that is **not financial settlement**.
+
+### Independent Cloudflare pilot build
+
+`npm run build:worker` creates the single-module artifact `dist/ledge-worker.mjs`. For the dedicated pilot Worker, use Node compatibility and bind a separate Hyperdrive configuration as `LEDGE_DB`. Point it only to the Ledge Supabase project using the restricted database login and disable Hyperdrive query caching so a newly sent order is visible across devices. Do not reuse a production Worker or pass a database password to the frontend.
+
+To activate staff, store `LEDGE_SETUP` as a **Worker secret**, a JSON object with an expiration in epoch milliseconds and three independently generated random invitation secrets keyed by `manager`, `register`, and `kitchen`. Share each invitation privately as `/setup.html#role=<role>&invite=<token>`. After the staff member picks a password, that role’s invitation cannot change the existing account. Remove the setup secret after enrollment. Never commit or log either kind of secret.
+
+The shared HTTPS preview uses the Ledge visual shell from the static demo. Cashier and manager can open the card-based catalog and table grid; the kitchen has station filtering and New, Preparing, and Ready lanes. Overview indicators count the active server tickets and quantities, not the browser demo. The browser may keep favorites and an unsent/retry draft locally; a submitted order or status change is always handled by the shared API. Financial and stock views stay in the separate browser demo until their server flows are ready.
+
+### Distribution inside the existing Ledge preview
+
+The worker home opens the original `/shared.html` workspace. Its manager overview shows branch sales, collections and current balances, and an independent transfers screen is available from the same navigation. Both are read-only views of data already available to the existing manager account. No functions, stored data, database schema, or role grants are modified by this screen update. The earlier experimental `/distribution/` remains at its direct URL but is no longer an alternate entry point in the workspace. No Premier credentials, data, or deployments are involved. This preview does not contain the uploaded branch workbook.
