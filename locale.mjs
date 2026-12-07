@@ -1,4 +1,14 @@
 const ar = {
+ "Branch sales": "مبيعات الفروع",
+ "Stock transfers": "تحويلات المخازن",
+ "Sales reporting is separate from inventory transfers.": "مبيعات الفروع منفصلة عن تحويلات المخازن.",
+ "Recorded sales in this browser": "المبيعات المسجلة في هذا المتصفح",
+ "Existing orders are not linked to branches in this preview. Totals below are not branch totals.": "الطلبات الموجودة في المعاينة غير مرتبطة بفروع. الإجماليات هنا للبيانات المتاحة، وليست إجماليات لكل فرع.",
+ "No sales or returns were recorded in this period.": "مفيش بيع أو مرتجعات مسجلة في الفترة دي.",
+ "Transfers do not appear in sales reports.": "تحويلات المخازن مش بتدخل في تقارير المبيعات.",
+ "Warehouse movement": "حركة المخازن",
+ "This preview has no warehouse transfer records or connected warehouse source.": "المعاينة دي مافيهاش سجل لتحويلات المخازن أو اتصال بمصدر بيانات المخازن.",
+
  "Skip to content": "انتقل إلى المحتوى",
  "Main": "القائمة الرئيسية",
  "Ledge overview": "الصفحة الرئيسية",
