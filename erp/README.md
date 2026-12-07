@@ -13,7 +13,7 @@ The API supports a stable operation UUID per action; a repeated matching request
 
 ## Isolated integration, not a release
 
-The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a disposable instance, prepare the earlier Ledge migrations, then apply `erp/001_core.sql`, `erp/002_workspace.sql`, `erp/003_warehouse.sql`, and `erp/004_transfers.sql` in order; `worker/verify-erp.mjs` provisions only synthetic accounts and runs the sample flow using the normal login/HTTP routes. Do not enable the ERP route on the current Cloudflare deployment. GitHub Pages remains an Excel-based, browser-local preview.
+The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a disposable instance, prepare the earlier Ledge migrations, then apply `erp/001_core.sql`, `erp/002_workspace.sql`, `erp/003_warehouse.sql`, `erp/004_transfers.sql`, `erp/005_reporting_access.sql`, `erp/005_sales_reports.sql`, `erp/006_stock_reports.sql` and `erp/007_finance.sql` in order; `worker/verify-erp.mjs` provisions only synthetic accounts and runs the sample flow using the normal login/HTTP routes. Do not enable the ERP route on the current Cloudflare deployment. GitHub Pages remains an Excel-based, browser-local preview.
 
 ## Before real use
 
@@ -34,3 +34,9 @@ For the pilot, each branch has one warehouse. The previous direct, free-text rec
 ## Factory dispatch and branch transfers
 
 Each factory is provisioned as a `factory` branch with its own controlled warehouse balance. Dispatch deducts the source balance and creates an outstanding transfer to another warehouse. Only a manager of the destination can receive it. Partial receipts add only the physical count to the destination; the balance stays in transit until actually received, and excess or duplicate receipts cannot credit stock. There is no shortage write-off action yet. Receipt of a held or expired lot records the physical count, but loading and selling remain blocked. Transfers do not post sales, customer debt or cash. Existing public pages and production data are unchanged.
+
+## Management: sales, warehouses and finance
+
+The same private `/erp/` workspace has three management sections, separate from posting screens. A manager sees only assigned branches; explicitly provisioned `report_admin` accounts can read all locations, but receive no inventory, sales or expense posting rights from that grant. No accounts are granted access by the migration. The sales section excludes factories and shows branch/representative/day invoice totals alongside (not combined with) customer collections. The stock section includes factory and outlet warehouse balances as of today, latest wholesale box prices or carton equivalents, unpriced and blocked quantities, selected-period movement, and actual load and return by vehicle and home warehouse. Selecting a previous period filters movements, not today's balances.
+
+Finance distinguishes customer collections from cash physically remitted to a branch treasury. Managers can record a cash expense against a **provisioned, active branch expense account**, within recorded funds and with an audit note. The finance dashboard, classification summaries and paginated account statement provide drilldown. Recorded funds as of the report end exclude unposted opening balances; no statutory accounting or opening balances are created. Production account names, actual amounts, business authorizations, and opening balances must be provisioned separately.

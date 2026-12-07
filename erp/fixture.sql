@@ -46,3 +46,8 @@ INSERT INTO ledge_erp.warehouse_stock VALUES
  ('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000015',150),
  ('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000016',5),
  ('00000000-0000-4000-8000-000000000007','00000000-0000-4000-8000-000000000012',5);
+-- Synthetic accounting catalog and read-only central management permission.
+INSERT INTO ledge_erp.report_admin(login) VALUES ('ledger.central');
+INSERT INTO ledge_erp.expense_account(branch_id,id,code,name,category) VALUES
+ ('00000000-0000-4000-8000-000000000001','00000000-0000-4000-8000-000000000017','EXP-FUEL','وقود السيارات','تشغيل التوزيع'),
+ ('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000018','EXP-FUEL','وقود فرع ب','تشغيل التوزيع');

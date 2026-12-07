@@ -3,7 +3,7 @@ import {createHash,timingSafeEqual} from 'node:crypto';
 import {createKitchenStore,BadRequest} from '../server/kitchen-store.mjs';
 import {workerDatabase} from './postgres.mjs';
 import {distribution} from './distribution.mjs';
-import {erp,erpWorkspace,openingReview,erpWarehouse} from './erp.mjs';
+import {erp,erpWorkspace,openingReview,erpWarehouse,erpReport,erpAccountStatement} from './erp.mjs';
 import {assets} from './generated-assets.mjs';
 
 const headers={
@@ -64,6 +64,8 @@ export default {
    if(!user)bad(401,'Sign in first.');
    if(path==='/api/erp/workspace'&&method==='GET')return response(200,await erpWorkspace(db,user,url.searchParams.get('branch')));
    if(path==='/api/erp/warehouse'&&method==='GET')return response(200,await erpWarehouse(db,user,url.searchParams.get('branch')));
+   if(path==='/api/erp/reports/account'&&method==='GET')return response(200,await erpAccountStatement(db,user,url.searchParams));
+   if(path.startsWith('/api/erp/reports/')&&method==='GET')return response(200,await erpReport(db,user,path.slice('/api/erp/reports/'.length),url.searchParams));
    if(path==='/api/erp/opening'&&method==='POST')return response(200,await openingReview(db,user,await body(req)));
    if(path==='/api/erp'&&(method==='GET'||method==='POST')){
     if(env.LEDGE_ERP_ENABLED!=='1')bad(404,'Not found.');

@@ -1,3 +1,4 @@
+import {createReports,sections} from './reports.mjs';
 const by=x=>document.getElementById(x),scene=by('scene');
 const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
 const number=new Intl.NumberFormat('ar-EG'),cash=new Intl.NumberFormat('ar-EG',{style:'currency',currency:'EGP'});
@@ -12,6 +13,7 @@ let ctx=null,branch='',view='',channel='wholesale',unit='carton',vehicle='',cust
 const draft=new Map();
 const tabs={sales:'بيع التوزيع',collect:'تحصيل العميل',treasury:'توريد الخزنة',warehouse:'مخزن الفرع',opening:'معاينة أرصدة البداية'};
 const message=x=>{by('feedback').textContent=x||'';};
+const reports=createReports({api,e,n,money,table,title,select,message,guard,refresh:render});
 async function api(path,data){
  const r=await fetch(path,{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
  const v=await r.json().catch(()=>({}));
@@ -22,24 +24,28 @@ function auth(open){
  document.body.classList.toggle('erp-signed',open);
  for(const id of ['nav','logout','work','branch-field'])by(id).hidden=!open;
  by('login-pane').hidden=open;
- if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;resetWarehouse();}
+ if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;resetWarehouse();reports.reset();}
 }
 async function load(id){
  const first=await api('/api/erp/workspace'+(id?'?branch='+encodeURIComponent(id):''));
- if(!first.branches.length){ctx=null;auth(true);scene.innerHTML=title('لا يوجد فرع مسند','المدير لازم يربط حسابك بفرع قبل التشغيل.');return;}
+ if(!first.branches.length){
+  ctx=first.reportBranches.length?{...first,role:'report-only'}:null;auth(true);by('branch-field').hidden=true;
+  if(ctx)render();else{by('nav').hidden=true;scene.innerHTML=title('لا يوجد فرع مسند','المدير لازم يربط حسابك بفرع قبل التشغيل.');}
+  return;
+ }
  if(!id) return load(first.branches[0].id);
  if(id!==branch){draft.clear();pending=null;vehicle='';customer='';resetWarehouse();}
  ctx=first;branch=id;auth(true);by('branch').innerHTML=opt(ctx.branches.map(b=>[b.id,b.name]),branch);render();
 }
-const choices=()=>ctx.role==='manager'?Object.keys(tabs):ctx.role==='rep'?['sales','collect']:['treasury'];
+const choices=()=>[...(ctx.reportBranches.length?Object.keys(sections):[]),...(ctx.role==='manager'?Object.keys(tabs):ctx.role==='rep'?['sales','collect']:ctx.role==='cashier'?['treasury']:[])];
 const stock=(id,v=vehicle)=>ctx.stock.find(x=>x.product===id&&x.vehicle===v)?.boxes??0;
 const price=(id,u)=>ctx.prices.find(x=>x.product===id&&x.channel===channel&&x.unit===u)?.cents;
 function render(){
  if(!ctx)return;
  const requested=location.hash.slice(1), routes=choices();
  view=routes.includes(requested)?requested:routes[0];if(requested!==view)history.replaceState(null,'','#'+view);
- document.querySelectorAll('#nav a.navlink').forEach(a=>{const tab=a.hash.slice(1);a.hidden=!routes.includes(tab);if(tab===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- scene.innerHTML=({sales,collect,treasury,warehouse,opening}[view])();
+ document.querySelectorAll('#nav a.navlink').forEach(a=>{const tab=a.hash.slice(1);a.hidden=!routes.includes(tab)||(ctx.role==='manager'&&!Object.hasOwn(sections,tab));if(tab===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ scene.innerHTML=Object.hasOwn(sections,view)?reports.render(view,ctx):({sales,collect,treasury,warehouse,opening}[view])();
  scene.querySelectorAll('button,select').forEach(x=>{if(busy)x.disabled=true;});
 }
 function sales(){
@@ -139,7 +145,7 @@ async function post(action,input,success){
  const debug=JSON.stringify([branch,action,input]);
  if(!pending||pending.debug!==debug)pending={debug,key:crypto.randomUUID()};
  busy=true;render();
- try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;if(action==='invoice'){draft.clear();warehouseData=null;}if(Object.hasOwn(moveLabels,action)){warehouseData=null;moveDraft={kind:action};}message(success);await load(branch);}
+ try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;reports.clear();if(action==='invoice'){draft.clear();warehouseData=null;}if(Object.hasOwn(moveLabels,action)){warehouseData=null;moveDraft={kind:action};}message(success);await load(branch);}
  catch(error){if(error.status>=400&&error.status<500)pending=null;guard(error);}
  finally{busy=false;render();}
 }
@@ -150,7 +156,7 @@ by('branch').onchange=async()=>{
  const next=by('branch').value;busy=true;by('branch').disabled=true;openingText='';openingReport=null;message('');render();
  try{await load(next);}catch(err){by('branch').value=branch;guard(err);}finally{busy=false;by('branch').disabled=false;render();}
 };
-scene.addEventListener('change',evt=>{const {id,value}=evt.target;
+scene.addEventListener('change',evt=>{if(reports.change(evt.target))return;const {id,value}=evt.target;
  if(evt.target.form?.id==='warehouse-form'){moveDraft=Object.fromEntries(new FormData(evt.target.form));if(id==='kind'||id==='stock-van')delete moveDraft['stock-lot'];if(['kind','stock-van','stock-lot','stock-transfer'].includes(id)){delete moveDraft.boxes;render();}return;}
  if(id==='vehicle')vehicle=value;else if(id==='customer')customer=value;else if(id==='channel')channel=value;else if(id==='unit')unit=value;
  else if(id==='open-file'){const f=evt.target.files[0];if(f?.size>20000){message('الملف أكبر من الحد المسموح.');return;}if(f)void f.text().then(text=>{openingText=text;by('open-text').value=text;}).catch(guard);return;}
@@ -166,7 +172,7 @@ scene.addEventListener('click',evt=>{const b=evt.target.closest('[data-act]');if
  render();
 });
 scene.addEventListener('submit',async evt=>{
- evt.preventDefault();if(busy||!ctx)return;const form=evt.target,data=Object.fromEntries(new FormData(form));
+ evt.preventDefault();if(busy||!ctx)return;const form=evt.target;if(['reports-filter','expense-form','account-form'].includes(form.id)){void reports.submit(form,ctx,evt.submitter);return;}const data=Object.fromEntries(new FormData(form));
  if(form.id==='collect-form'||form.id==='remit-form'){
   const amountCents=Math.round(Number(data.amount)*100);
   if(form.id==='collect-form')void post('collect',{invoice:data.invoice,amountCents},'اتسجل تحصيل العميل، ولسه منفصل عن خزنة الفرع.');
@@ -183,5 +189,5 @@ scene.addEventListener('submit',async evt=>{
   catch(err){guard(err);}finally{busy=false;render();}
  }
 });
-window.addEventListener('hashchange',()=>{message('');if(location.hash==='#warehouse'){warehouseData=null;warehouseIssue='';}render();});
+window.addEventListener('hashchange',()=>{message('');if(location.hash==='#warehouse'){warehouseData=null;warehouseIssue='';}if(Object.hasOwn(sections,location.hash.slice(1))&&view!==location.hash.slice(1))reports.clear();render();});
 void load('').catch(err=>{if(err.status===401)auth(false);else guard(err);});

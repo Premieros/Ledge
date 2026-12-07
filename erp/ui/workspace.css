@@ -6,3 +6,8 @@
 .erp-screen .head-actions{margin-inline-start:auto}.erp-screen .register-command form,.erp-record{display:grid;gap:10px}.erp-draft-row{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border)}
 .erp-screen #sale-lines button{min-width:34px}.erp-table{overflow:auto}.erp-table table{width:100%;min-width:420px}.erp-links{margin-block:8px}.erp-opening{display:grid;gap:9px}.erp-opening textarea{width:100%;min-height:106px;padding:8px;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:12px;font:inherit}
 @media(max-width:480px){.erp-screen .shop{display:none}.erp-screen #branch{max-width:125px}}
+.erp-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:10px;margin-block:12px}
+.erp-kpi{display:grid;gap:6px;min-width:0}.erp-kpi strong{font-size:clamp(1.05rem,2.3vw,1.5rem);overflow-wrap:anywhere}
+.erp-report-block{margin-block:12px;min-width:0}.erp-report-block h2{margin:0 0 6px}
+.erp-trend{display:grid;gap:7px}.erp-trend div{display:grid;grid-template-columns:minmax(70px,auto) minmax(38px,1fr) minmax(60px,auto);align-items:center;gap:8px}
+.erp-trend progress{inline-size:100%;accent-color:var(--green)}.erp-trend span,.erp-trend b{font-size:.8rem}
