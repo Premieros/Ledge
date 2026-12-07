@@ -76,3 +76,6 @@ The worker home opens the original `/shared.html` workspace. Its manager overvie
 ### ERP pilot (isolated, not deployed)
 
 See [ERP phase 1](erp/README.md) for the branch-scoped distribution invoice, vehicle stock, cash receipt, treasury remittance and test/rollout limits. The public and hosted previews do not enable posting.
+
+### ERP dashboard
+On the dedicated ERP Worker (`LEDGE_ERP_ENABLED=1`), the root opens the authenticated workspace and defaults to one dashboard after sign-in. Sales, stock and finance show only authorized locations, share the same report date/location filters, and link to their full reports. Warehouse stock is a current snapshot; movements and loads use the selected period. Operations and branch settings are available from that workspace according to the user's role. The existing kitchen-pilot root does not change when ERP is disabled.

@@ -1,3 +1,4 @@
+import {createExcel} from './excel.mjs';
 import {createReports,sections} from './reports.mjs';
 const by=x=>document.getElementById(x),scene=by('scene');
 const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
@@ -25,6 +26,7 @@ function bps(text){
 const tabs={sales:'بيع التوزيع',collect:'تحصيل العميل',treasury:'توريد الخزنة',settings:'إعدادات الفرع',warehouse:'مخزن الفرع',opening:'معاينة أرصدة البداية'};
 const message=x=>{by('feedback').textContent=x||'';};
 const reports=createReports({api,e,n,money,table,title,select,message,guard,refresh:render});
+const excel=createExcel({e,n,money,title,table,refresh:render});
 async function api(path,data){
  const r=await fetch(path,{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
  const v=await r.json().catch(()=>({}));
@@ -35,7 +37,7 @@ function auth(open){
  document.body.classList.toggle('erp-signed',open);
  for(const id of ['nav','logout','work','branch-field'])by(id).hidden=!open;
  by('login-pane').hidden=open;
- if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;discountText='';resetWarehouse();resetOpening();reports.reset();}
+ if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;discountText='';resetWarehouse();resetOpening();reports.reset();excel.reset();}
 }
 async function load(id){
  const first=await api('/api/erp/workspace'+(id?'?branch='+encodeURIComponent(id):''));
@@ -48,15 +50,15 @@ async function load(id){
  if(id!==branch){draft.clear();pending=null;vehicle='';customer='';discountText='';resetWarehouse();resetOpening();}
  ctx=first;branch=id;auth(true);by('branch').innerHTML=opt(ctx.branches.map(b=>[b.id,b.name]),branch);render();
 }
-const choices=()=>[...(ctx.reportBranches.length?Object.keys(sections):[]),...(ctx.role==='manager'?Object.keys(tabs):ctx.role==='rep'?['sales','collect']:ctx.role==='cashier'?['treasury']:[])];
+const choices=()=>['dashboard',...(ctx.reportBranches.length?[...Object.keys(sections),'excel']:[]),...(ctx.role==='manager'?Object.keys(tabs):ctx.role==='rep'?['sales','collect']:ctx.role==='cashier'?['treasury']:[])];
 const stock=(id,v=vehicle)=>ctx.stock.find(x=>x.product===id&&x.vehicle===v)?.boxes??0;
 const price=(id,u)=>ctx.prices.find(x=>x.product===id&&x.channel===channel&&x.unit===u)?.cents;
 function render(){
  if(!ctx)return;
  const requested=location.hash.slice(1), routes=choices();
  view=routes.includes(requested)?requested:routes[0];if(requested!==view)history.replaceState(null,'','#'+view);
- document.querySelectorAll('#nav a.navlink').forEach(a=>{const tab=a.hash.slice(1);a.hidden=!routes.includes(tab)||(ctx.role==='manager'&&!Object.hasOwn(sections,tab)&&tab!=='settings');if(tab===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- scene.innerHTML=Object.hasOwn(sections,view)?reports.render(view,ctx):({sales,collect,treasury,warehouse,opening,settings}[view])();
+ document.querySelectorAll('#nav a.navlink').forEach(a=>{const tab=a.hash.slice(1);a.hidden=!routes.includes(tab);if(tab===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ scene.innerHTML=view==='dashboard'?reports.dashboard(ctx,routes,tabs):view==='excel'?excel.render(ctx.date):Object.hasOwn(sections,view)?reports.render(view,ctx):({sales,collect,treasury,warehouse,opening,settings}[view])();
  scene.querySelectorAll('button,select').forEach(x=>{if(busy)x.disabled=true;});
 }
 function invoiceTotals(){
@@ -242,7 +244,7 @@ by('branch').onchange=async()=>{
 scene.addEventListener('input',evt=>{if(evt.target.id==='sale-discount'){discountText=evt.target.value;updateInvoiceTotals();}
  if(evt.target.id==='open-text'){openingText=evt.target.value;openingReport=null;const send=scene.querySelector('[data-act="opening-submit"]');if(send)send.disabled=true;}
 });
-scene.addEventListener('change',evt=>{if(reports.change(evt.target))return;const {id,value}=evt.target;
+scene.addEventListener('change',evt=>{if(reports.change(evt.target)||excel.change(evt.target))return;const {id,value}=evt.target;
  if(evt.target.form?.id==='warehouse-form'){moveDraft=Object.fromEntries(new FormData(evt.target.form));if(id==='kind'||id==='stock-van')delete moveDraft['stock-lot'];if(['kind','stock-van','stock-lot','stock-transfer'].includes(id)){delete moveDraft.boxes;render();}return;}
  if(id==='vehicle')vehicle=value;else if(id==='customer')customer=value;else if(id==='channel')channel=value;else if(id==='unit')unit=value;
  else if(id==='open-file'){const f=evt.target.files[0];if(f?.size>20000){message('الملف أكبر من الحد المسموح.');return;}if(f){const uploadBranch=branch;void f.text().then(text=>{if(branch===uploadBranch&&view==='opening'){openingText=text;openingReport=null;render();}}).catch(guard);}return;}
@@ -251,6 +253,8 @@ scene.addEventListener('change',evt=>{if(reports.change(evt.target))return;const
 scene.addEventListener('click',evt=>{const b=evt.target.closest('[data-act]');if(!b||busy||!ctx)return;
  const {act,value}=b.dataset;
  if(act.startsWith('opening-')){void openingAction(act,value).catch(guard);return;}
+ if(act==='excel-reset'){excel.reset();render();return;}
+ if(act==='retry-dashboard'){reports.clear();render();return;}
  if(act==='retry-warehouse'){warehouseIssue='';render();return;}
  if(act==='post-invoice'){const totals=invoiceTotals();if(!totals.valid||!draft.size)return;void post('invoice',{vehicle,customer,channel,discountBps:totals.rate,lines:[...draft.values()]},'اتسجلت الفاتورة بالصافي واتخصمت الكمية من عهدة السيارة.');return;}
  const [product,u]=act==='add'?[value,unit]:value.split(':');

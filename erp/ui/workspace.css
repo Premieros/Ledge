@@ -55,3 +55,12 @@
 .erp-opening .erp-links{flex-wrap:wrap;max-inline-size:100%}
 .erp-opening .erp-links label{min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere}
 .erp-opening input[type=file]{display:block;inline-size:100%;max-inline-size:100%;font-size:.82rem}
+
+.erp-dashboard{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,19rem),1fr));gap:.8rem;margin-block:.8rem}
+.erp-dashboard .erp-report-block{margin:0}
+.erp-dashboard .erp-kpis{grid-template-columns:repeat(2,minmax(0,1fr));gap:.5rem}
+.erp-dashboard .erp-kpi{padding:.7rem;box-shadow:none;background:var(--muted-bg)}
+.erp-dashboard .erp-kpi strong{font-size:clamp(1rem,1.6vw,1.3rem)}
+.erp-dashboard-links{display:flex;flex-wrap:wrap;gap:.5rem}
+.erp-screen .rail{overflow:auto}
+.erp-screen #logout:not([hidden]){display:inline-flex;align-items:center}

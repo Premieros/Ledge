@@ -1,13 +1,14 @@
 export const sections={'report-sales':'المبيعات','report-stock':'المخازن','report-finance':'المالية'};
 export function createReports({api,e,n,money,table,title,select,message,guard,refresh}){
  const state={location:'',from:'',through:'',rep:'',key:'',report:null,error:'',loading:'',posting:false,pending:null,statement:null,statementLoading:false,statementRequest:null};
+ let overview=null;
  const labels={opening_stock:'رصيد افتتاحي للمخزن',opening_van:'رصيد افتتاحي للسيارة',transfer_ship:'صرف تحويل',transfer_receive:'استلام تحويل',van_load:'تحميل سيارة',van_return:'رد من سيارة',factory_receive:'استلام سابق من المصنع',remittance:'توريد مندوب',remit:'توريد مندوب',expense:'مصروف'};
  const card=(label,value)=>'<div class="surface panelpad erp-kpi"><small>'+e(label)+'</small><strong>'+e(value)+'</strong></div>';
  const cards=(...entries)=>'<div class="erp-kpis">'+entries.map(x=>card(...x)).join('')+'</div>';
  const block=(name,html,sub='')=>'<section class="surface panelpad erp-report-block"><h2>'+e(name)+'</h2>'+(sub?'<p class="muted">'+e(sub)+'</p>':'')+html+'</section>';
  const noRows='<p class="empty">لا توجد حركة مسجلة في هذا العرض.</p>';
  const paintTable=(cols,rows)=>rows.length?table(cols,rows):noRows;
- const clear=()=>{state.key='';state.report=null;state.error='';state.loading='';state.statement=null;state.statementLoading=false;state.statementRequest=null;};
+ const clear=()=>{overview=null;state.key='';state.report=null;state.error='';state.loading='';state.statement=null;state.statementLoading=false;state.statementRequest=null;};
  const reset=()=>{clear();Object.assign(state,{location:'',from:'',through:'',rep:'',pending:null,posting:false});};
  const op=(label,href)=>'<a class="btn" href="#'+href+'">'+e(label)+'</a>';
  const dayText=x=>new Date(x+'T12:00:00Z').toLocaleDateString('ar-EG',{year:'numeric',month:'short',day:'numeric',timeZone:'Africa/Cairo'});
@@ -20,20 +21,61 @@ export function createReports({api,e,n,money,table,title,select,message,guard,re
   }catch(err){if(state.loading===key){state.error=err.message;state.key=key;guard(err);}}
   finally{if(state.loading===key){state.loading='';refresh();}}
  }
- function render(route,ctx){
-  const section=route.slice(7);
-  const selected=ctx.reportBranches.filter(b=>section!=='sales'||b.kind!=='factory');
-  if(state.location&&!selected.some(x=>x.id===state.location)){state.location='';state.rep='';clear();}
-  if(!state.through){state.through=ctx.date;state.from=ctx.date.slice(0,8)+'01';}
-  const key=JSON.stringify([section,state.location,state.from,state.through]);
-  const subtitle=section==='sales'?'لوحة الإدارة للفروع والمناديب. البيع والتحصيل رقمان منفصلان.':section==='stock'?'أرصدة الأصناف الحالية وحركات المخزون والتحميل الفعلي خلال الفترة.':'خزينة كل فرع، حركة الحسابات، وتوجيه المصاريف وتحليلها.';
-  const operational=ctx.role==='manager'?(section==='sales'?op('بيع التوزيع','sales')+op('تحصيل العملاء','collect'):section==='stock'?op('أذون وحركة المخزن','warehouse')+op('أرصدة البداية واعتمادها','opening'):op('توريد الخزينة','treasury')):'';
-  const header=title(sections[route],subtitle)+(operational?'<div class="row erp-links">'+operational+'</div>':'')+
-   '<section class="surface panelpad"><form id="reports-filter" class="erp-fields">'+
+ const filters=selected=>'<section class="surface panelpad"><form id="reports-filter" class="erp-fields">'+
    select('نطاق العرض','report-branch',[['*','كل الفروع المتاحة'],...selected.map(b=>[b.id,b.name])],state.location||'*')+
    '<label class="form">من<input name="from" type="date" required value="'+e(state.from)+'"></label>'+
    '<label class="form">إلى<input name="through" type="date" required value="'+e(state.through)+'"></label>'+
    '<button class="btn lime" type="submit">عرض التقرير</button></form></section>';
+ function setDefault(ctx){if(!state.through){state.through=ctx.date;state.from=ctx.date.slice(0,8)+'01';}}
+ const overviewCards=(key,r)=>{
+  const t=r.totals;
+  if(key==='sales')return cards(['صافي المبيعات',money(t.salesCents)],['تحصيل العملاء',money(t.collectionsCents)],['عدد الفواتير',n(t.invoiceCount)],['المناديب في التقرير',n(r.representatives.length)]);
+  if(key==='stock')return cards(['رصيد المخازن الآن (علبة)',n(t.boxes)],['القيمة المسعّرة بالجملة',money(t.valueCents)],['حمولة السيارات خلال الفترة',n(t.vanLoadedBoxes)],['المخازن في العرض',n(r.branches.length)])+
+    (t.missingPriceBoxes?'<p class="muted">القيمة لا تشمل '+e(n(t.missingPriceBoxes))+' علبة بلا سعر جملة مسجّل.</p>':'');
+  return cards(['توريدات الخزائن',money(t.inflowCents)],['المصروفات',money(t.expenseCents)],['النقد المسجّل حتى '+dayText(r.fundsThrough),money(t.recordedFundsCents)])+
+    '<p class="muted">النقد المسجّل لا يشمل أرصدة بداية الخزائن.</p>';
+ };
+ function dashboard(ctx,routes,tabs){
+  const selected=ctx.reportBranches;
+  const shortcuts=Object.entries(tabs).filter(([route])=>routes.includes(route));
+  const operations=shortcuts.length?block('شاشات التشغيل','<div class="erp-dashboard-links">'+shortcuts.map(([route,label])=>op(label,route)).join('')+'</div>'):'';
+  const intro=title('لوحة التحكم','المصنع والفروع والمناديب والسيارات من مكان واحد، حسب صلاحيات حسابك.');
+  if(!selected.length)return intro+operations;
+  if(state.location&&!selected.some(x=>x.id===state.location)){state.location='';state.rep='';clear();}
+  setDefault(ctx);
+  const q=new URLSearchParams({from:state.from,through:state.through});
+  if(state.location)q.set('branch',state.location);
+  const keys=selected.find(x=>x.id===state.location)?.kind==='factory'||selected.every(x=>x.kind==='factory')?['stock','finance']:['sales','stock','finance'];
+  const id=JSON.stringify([q.toString(),selected.map(b=>b.id)]);
+  if(overview?.id!==id){
+   const snapshot={id,results:new Map()};overview=snapshot;
+   for(const key of keys)void api('/api/erp/reports/'+key+'?'+q).then(report=>{
+    if(overview===snapshot){snapshot.results.set(key,{report});refresh();}
+   }).catch(err=>{
+    if(overview!==snapshot)return;
+    if(err.status===401){guard(err);return;}
+    snapshot.results.set(key,{error:err.message});refresh();
+   });
+  }
+  return intro+filters(selected)+'<div class="erp-dashboard">'+keys.map(key=>{
+   const item=overview.results.get(key);
+   const detail=op('تفاصيل '+sections['report-'+key],'report-'+key);
+   const content=!item?'<p role="status">بنحمّل المؤشرات…</p>':item.error?
+    '<p role="status">'+e(item.error)+'</p><button class="btn" type="button" data-act="retry-dashboard">إعادة المحاولة</button>':
+    overviewCards(key,item.report);
+   return block(sections['report-'+key],content+detail);
+  }).join('')+'</div>'+operations+block('بيانات Excel',op('فتح تقارير الفروع من Excel','excel'),'عرض محلي منفصل عن أرقام التشغيل.');
+ }
+ function render(route,ctx){
+  const section=route.slice(7);
+  const selected=ctx.reportBranches.filter(b=>section!=='sales'||b.kind!=='factory');
+  if(state.location&&!selected.some(x=>x.id===state.location)){state.location='';state.rep='';clear();}
+  setDefault(ctx);
+  const key=JSON.stringify([section,state.location,state.from,state.through]);
+  const subtitle=section==='sales'?'لوحة الإدارة للفروع والمناديب. البيع والتحصيل رقمان منفصلان.':section==='stock'?'أرصدة الأصناف الحالية وحركات المخزون والتحميل الفعلي خلال الفترة.':'خزينة كل فرع، حركة الحسابات، وتوجيه المصاريف وتحليلها.';
+  const operational=ctx.role==='manager'?(section==='sales'?op('بيع التوزيع','sales')+op('تحصيل العملاء','collect'):section==='stock'?op('أذون وحركة المخزن','warehouse')+op('أرصدة البداية واعتمادها','opening'):op('توريد الخزينة','treasury')):'';
+  const header=title(sections[route],subtitle)+(operational?'<div class="row erp-links">'+operational+'</div>':'')+
+   filters(selected);
   if(state.key!==key){if(state.loading!==key)void pull(section,key);return header+'<p class="surface panelpad" role="status">بنحمّل التقرير…</p>';}
   if(state.error)return header+block('تعذر عرض التقرير','<p>'+e(state.error)+'</p>');
   const report=state.report;
@@ -120,5 +162,5 @@ export function createReports({api,e,n,money,table,title,select,message,guard,re
   catch(error){if(error.status>=400&&error.status<500)state.pending=null;guard(error);}
   finally{state.posting=false;const button=document.querySelector('#expense-form button[type=submit]');if(button)button.disabled=false;}
  }
- return {render,change,submit,clear,reset};
+ return {render,dashboard,change,submit,clear,reset};
 }

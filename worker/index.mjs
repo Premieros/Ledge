@@ -36,7 +36,7 @@ export default {
   const url=new URL(req.url), path=url.pathname, method=req.method;
   let store,db;
   try{
-   if((method==='GET'||method==='HEAD')&&path==='/')return new Response(null,{status:302,headers:{...headers,Location:'/shared.html'}});
+   if((method==='GET'||method==='HEAD')&&path==='/')return new Response(null,{status:302,headers:{...headers,Location:env.LEDGE_ERP_ENABLED==='1'?'/erp/':'/shared.html'}});
    if((path==='/erp'||path.startsWith('/erp/')||path==='/api/erp'||path.startsWith('/api/erp/'))&&env.LEDGE_ERP_ENABLED!=='1')bad(404,'Not found.');
    if((method==='GET'||method==='HEAD')&&path==='/erp')return new Response(null,{status:302,headers:{...headers,Location:'/erp/'}});
    if((method==='GET'||method==='HEAD')&&Object.hasOwn(assets,path)){

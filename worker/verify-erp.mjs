@@ -16,6 +16,15 @@ async function req(path,{data,cookie,enabled=true}={}){
  await Promise.all(pending);
  return {status:res.status,value:await res.json(),cookie:res.headers.get('set-cookie')?.split(';')[0]};
 }
+// The ERP origin opens its workspace by default; the unflagged kitchen deployment stays unchanged.
+for(const [enabled,location] of [['1','/erp/'],['0','/shared.html']]){
+ const root=await worker.fetch(new Request(url+'/'),{...env,LEDGE_ERP_ENABLED:enabled});
+ assert.equal(root.status,302);
+ assert.equal(root.headers.get('location'),location);
+}
+const entry=await worker.fetch(new Request(url+'/erp/'),env);
+assert.equal(entry.status,200);
+assert.match(await entry.text(),/id="nav"[\s\S]+href="#dashboard"/);
 // ERP uses the existing session system, not the legacy roles for ERP authorization.
 const dbAdmin=new Client({connectionString:admin});
 const runtime=new Client({connectionString});
