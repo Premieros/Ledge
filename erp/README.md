@@ -13,7 +13,7 @@ The API supports a stable operation UUID per action; a repeated matching request
 
 ## Isolated integration, not a release
 
-The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a disposable instance, prepare the earlier Ledge migrations, then apply `erp/001_core.sql`, `erp/002_workspace.sql`, `erp/003_warehouse.sql`, `erp/004_transfers.sql`, `erp/005_reporting_access.sql`, `erp/005_sales_reports.sql`, `erp/006_stock_reports.sql` `erp/007_finance.sql`, and `erp/008_branch_discount.sql` in order; `worker/verify-erp.mjs` provisions only synthetic accounts and runs the sample flow using the normal login/HTTP routes. Do not enable the ERP route on the current Cloudflare deployment. GitHub Pages remains an Excel-based, browser-local preview.
+The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a disposable instance, prepare the earlier Ledge migrations, then apply `erp/001_core.sql`, `erp/002_workspace.sql`, `erp/003_warehouse.sql`, `erp/004_transfers.sql`, `erp/005_reporting_access.sql`, `erp/005_sales_reports.sql`, `erp/006_stock_reports.sql` `erp/007_finance.sql`, `erp/008_branch_discount.sql`, and `erp/009_opening_approval.sql` in order; `worker/verify-erp.mjs` provisions only synthetic accounts and runs the sample flow using the normal login/HTTP routes. Do not enable the ERP route on the current Cloudflare deployment. GitHub Pages remains an Excel-based, browser-local preview.
 
 ## Before real use
 
@@ -25,7 +25,7 @@ The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a di
 
 Apply `erp/002_workspace.sql` **after** `001_core.sql` in the disposable database. With the existing Ledge accounts and the dedicated ERP flag enabled, open `/erp/` on the isolated Worker. The sales screen uses the existing Ledge product-card and ticket styles, reads the authorized branch/vehicle catalog, and posts through the same authenticated server that handles collections and remittances. The public GitHub Pages build remains unchanged and does not gain a public write endpoint.
 
-For opening **vehicle** stock, the manager can use `/erp/opening-template.csv`: exact existing vehicle label, SKU, lot code, expiry (ISO date) and physical quantity in boxes. Upload a plain UTF-8 CSV, or paste the same five columns as TSV. The preview checks branch ownership, product, lot identity, expiry, duplicates and existing stock. It writes nothing. Warehouse opening stock, approvals and the actual opening posting are not implemented in this step. The uploaded branch Excel worksheets give useful book and physical totals but not a reliable per-vehicle lot-and-expiry opening file; never invent lot fields or load that data into this test.
+For opening warehouse or vehicle stock, the manager can use `/erp/opening-template.csv`: exact existing vehicle label, SKU, lot code, expiry (ISO date) and physical quantity in boxes. Upload a plain UTF-8 CSV, or paste the same five columns as TSV. The preview checks branch ownership, product, lot identity, expiry, duplicates and existing stock. It writes nothing. See the approval workflow below for physical stock posting. The uploaded branch Excel worksheets give useful book and physical totals but not a reliable per-vehicle lot-and-expiry opening file; never invent lot fields or load that data into this test.
 
 ## Warehouse and vehicle stock
 
@@ -44,3 +44,7 @@ Finance distinguishes customer collections from cash physically remitted to a br
 ## Branch sales discount
 
 A branch manager can change the maximum from **Branch settings** without changing any other branch or old invoices. The default is zero. Sales take an optional invoice-level rate, with up to two decimal places; the private database transaction validates the current branch limit even if a stale page submits a larger value. It stores gross, discount and net, rounding in cents once. Debt, collections and sales reports use the net amount. The independent visual preview uses synthetic browser-only data and cannot access operational APIs.
+
+## Controlled inventory openings
+
+Use the CSV/TSV template with `@WAREHOUSE` or the branch vehicle's exact label plus SKU, matching registered released lot, expiry, and counted boxes. New/unregistered lots can appear in a non-writing preview but must be registered through the product/quality master before submission. Do not invent missing catalog packaging or lot details. Preview, staging and approval are separate: staging leaves balances unchanged; a different active manager of the same branch reviews and approves the exact rows. The branch stock lock covers approval, rechecks, audit records and both warehouse/vehicle posting. Multiple non-overlapping batches may be reviewed before the first operational sale or warehouse movement. Once operations start, reconcile with a stock adjustment rather than entering a backdoor opening. The pilot has no adjustment workflow yet. No overlapping physical balances, additional receipt or second financial transaction are created. Warehouse reports show openings as distinct movements, not as van loading. This does not open cash or customer receivables.

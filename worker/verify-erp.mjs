@@ -220,5 +220,51 @@ try{
  const rounded=await run(rep,'invoice',{...discounted,discountBps:5});
  assert.equal(rounded.value.discountCents,1);
  console.log('PASS: independent branch discount policies, authorization, rounded net invoice, customer due, immutable replay and net sales.');
+ // A distinct test branch that has never started operational activity.
+ const fresh=uid(19),demoVan=uid(20),lotId=uid(21);
+ await dbAdmin.query("INSERT INTO ledge_erp.branch(id,code,name) VALUES($1,'OPEN-TEST','Synthetic opening branch')",[fresh]);
+ await dbAdmin.query("INSERT INTO ledge_erp.member(branch_id,login,role) VALUES($1,'ledger.manager','manager'),($1,'ledger.othermgr','manager'),($1,'ledger.rep','rep')",[fresh]);
+ await dbAdmin.query("INSERT INTO ledge_erp.vehicle(branch_id,id,label,rep) VALUES($1,$2,'Opening van','ledger.rep')",[fresh,demoVan]);
+ await dbAdmin.query("INSERT INTO ledge_erp.lot(id,product_id,code,expires,released) VALUES($1,$2,'OPEN-REGISTERED',($3::date+20),true),($4,$2,'OPEN-BROWSER',($3::date+20),true)",[lotId,uid(14),date,uid(22)]);
+ const expiry=(await dbAdmin.query("SELECT expires::text AS value FROM ledge_erp.lot WHERE id=$1",[lotId])).rows[0].value;
+ const row={vehicle:'@WAREHOUSE',sku:'TEST-SIX',lot:'OPEN-REGISTERED',expiry,box_count:'11'};
+ const rows=[row,{...row,vehicle:'Opening van',box_count:'3'}];
+ const openReview=(cookie,rowsToReview,b=fresh)=>req('/api/erp/opening',{cookie,data:{branch:b,rows:rowsToReview}});
+ const openPost=(cookie,action,input,extra={})=>run(cookie,action,input,{branch:fresh,...extra});
+ const openingHistory=(cookie,b=fresh,detail=null)=>req('/api/erp/opening/batches?'+new URLSearchParams({branch:b,...(detail?{batch:detail}:{})}),{cookie});
+ assert.equal((await openReview(rep,rows)).status,403);
+ assert.equal((await openReview(manager,[{...row,lot:'SYN-UNKNOWN-LOT'}])).value.canSubmit,false);
+ assert.equal((await openReview(manager,rows,branch)).value.started,true);
+ assert.equal((await openReview(manager,rows)).value.canSubmit,true);
+ const submitKey=randomUUID(),staged=await openPost(manager,'opening_submit',{rows},{key:submitKey});
+ assert.equal(staged.status,200);assert.equal(staged.value.state,'pending');
+ const openingId=staged.value.id;
+ assert.equal((await openPost(manager,'opening_submit',{rows},{key:submitKey})).value.id,openingId);
+ assert.equal((await dbAdmin.query('SELECT count(*)::int n FROM ledge_erp.warehouse_stock WHERE branch_id=$1',[fresh])).rows[0].n,0);
+ assert.equal((await dbAdmin.query('SELECT count(*)::int n FROM ledge_erp.van_stock WHERE branch_id=$1',[fresh])).rows[0].n,0);
+ assert.equal((await openingHistory(central)).status,403);
+ assert.equal((await openingHistory(manager)).value.batches[0].state,'pending');
+ assert.equal((await openingHistory(otherManager,fresh,openingId)).value.canApprove,true);
+ assert.equal((await openPost(manager,'opening_approve',{batch:openingId})).status,403);
+ assert.equal((await openPost(otherManager,'opening_approve',{batch:openingId},{branch:uid(2)})).status,403);
+ const competingOpen=(await openPost(manager,'opening_submit',{rows})).value.id;
+ const approvalKey=randomUUID(),approvals=await Promise.all([
+  openPost(otherManager,'opening_approve',{batch:openingId},{key:approvalKey}),
+  openPost(otherManager,'opening_approve',{batch:openingId},{key:approvalKey})
+ ]);
+ assert.deepEqual(approvals.map(x=>x.status),[200,200]);
+ assert.equal(approvals.filter(x=>x.value.replayed===true).length,1);
+ assert.equal((await openPost(otherManager,'opening_approve',{batch:competingOpen})).status,409);
+ assert.equal((await openPost(otherManager,'opening_reject',{batch:competingOpen})).value.state,'rejected');
+ assert.equal((await openingHistory(manager,fresh,openingId)).value.state,'posted');
+ const newStock=(await management('stock',central,fresh)).value;
+ assert.equal(newStock.totals.boxes,11);assert.equal(newStock.totals.missingPriceBoxes,11);
+ assert.equal(newStock.totals.vanLoadedBoxes,0);assert.equal(newStock.movementCount,2);
+ assert.deepEqual(newStock.movements.map(x=>x.kind).sort(),['opening_stock','opening_van']);
+ assert.equal((await dbAdmin.query('SELECT boxes::int FROM ledge_erp.van_stock WHERE branch_id=$1 AND lot_id=$2',[fresh,lotId])).rows[0].boxes,3);
+ assert.equal((await management('sales',central,fresh)).value.totals.salesCents,0);
+ assert.equal((await management('finance',central,fresh)).value.totals.inflowCents,0);
+ await assert.rejects(()=>runtime.query('SELECT * FROM ledge_erp.opening_batch'),e=>e.code==='42501');
+ console.log('PASS: isolated opening warehouse and vehicle sheets, manager separation, atomic approval, replay, change rejection, stock reports and sales/treasury separation.');
  console.log('PASS: ERP HTTP, branch+role isolation, authenticated actor, FEFO, distinct cash ledgers, rollback, idempotency, concurrency, restricted database role.');
 }finally{await runtime.end();await dbAdmin.end();}

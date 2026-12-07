@@ -35,7 +35,7 @@ function auth(open){
  document.body.classList.toggle('erp-signed',open);
  for(const id of ['nav','logout','work','branch-field'])by(id).hidden=!open;
  by('login-pane').hidden=open;
- if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;discountText='';resetWarehouse();reports.reset();}
+ if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;discountText='';resetWarehouse();resetOpening();reports.reset();}
 }
 async function load(id){
  const first=await api('/api/erp/workspace'+(id?'?branch='+encodeURIComponent(id):''));
@@ -45,7 +45,7 @@ async function load(id){
   return;
  }
  if(!id) return load(first.branches[0].id);
- if(id!==branch){draft.clear();pending=null;vehicle='';customer='';discountText='';resetWarehouse();}
+ if(id!==branch){draft.clear();pending=null;vehicle='';customer='';discountText='';resetWarehouse();resetOpening();}
  ctx=first;branch=id;auth(true);by('branch').innerHTML=opt(ctx.branches.map(b=>[b.id,b.name]),branch);render();
 }
 const choices=()=>[...(ctx.reportBranches.length?Object.keys(sections):[]),...(ctx.role==='manager'?Object.keys(tabs):ctx.role==='rep'?['sales','collect']:ctx.role==='cashier'?['treasury']:[])];
@@ -159,13 +159,61 @@ function warehouse(){
  (recent.length?table(['الحركة','التشغيلة','الإذن أو السيارة','العلب','وقت التسجيل'],recent.map(m=>[historyLabels[m.direction],m.code,m.reference||m.vehicle,n(m.boxes),new Date(m.recorded_at).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'})])):'<p class="empty">مفيش حركات مسجلة.</p>')+'</section>';
 }
 
-let openingText='', openingReport=null;
-const reason={row:'صف غير صالح',vehicle:'السيارة مش معرفة في الفرع',sku:'الصنف مش معروف',boxes:'عدد العلب غير صالح',expiry:'تاريخ الصلاحية ناقص أو غير صالح',expired:'التشغيلة منتهية',lot:'رقم التشغيلة غير صالح',lot_conflict:'التشغيلة لا تطابق الصنف أو الصلاحية أو مش مفرج عنها',existing_stock:'للتشغيلة رصيد موجود في السيارة',duplicate:'التشغيلة مكررة لنفس السيارة'};
+let openingText='',openingReport=null,openingList=null,openingDetail=null,openingLoading=false,openingError='',openingRequest=null;
+const reason={row:'صف غير صالح',vehicle:'اسم السيارة غير مطابق أو مكرر في الفرع',sku:'الصنف غير معروف',boxes:'عدد العلب غير صالح',expiry:'تاريخ الصلاحية ناقص أو غير صالح',expired:'التشغيلة منتهية',lot:'رقم التشغيلة غير صالح',lot_conflict:'التشغيلة غير مطابقة أو لم يُفرج عنها',existing_stock:'التشغيلة لها رصيد أو افتتاح سابق في نفس الموقع',duplicate:'التشغيلة مكررة لنفس الموقع'};
+const openingStates={pending:'بانتظار الاعتماد',posted:'مُرحّل',rejected:'ملغي'};
+function resetOpening(){
+ openingText='';openingReport=null;openingList=null;openingDetail=null;openingError='';openingLoading=false;openingRequest=null;
+}
+async function openingLoad(id=''){
+ const token={};const current=branch;openingRequest=token;openingLoading=true;openingError='';
+ const path='/api/erp/opening/batches?'+new URLSearchParams({branch:current,...(id?{batch:id}:{})});
+ try{
+  const data=await api(path);
+  if(openingRequest===token&&current===branch){if(id)openingDetail=data;else openingList=data;}
+ }catch(error){if(openingRequest===token){openingError=error.message;guard(error);}}
+ finally{if(openingRequest===token){openingRequest=null;openingLoading=false;if(view==='opening')render();}}
+}
+function openingRows(rows,showState=true){
+ return table(['الصف','الموقع','الصنف','التشغيلة','الصلاحية','العلب',...(showState?['حالة المراجعة']:[])],rows.map(r=>[
+  r.row,r.place==='warehouse'?'مخزن الفرع':r.vehicle,r.product||r.sku,r.lot,r.expiry,r.boxes??'—',
+  ...(showState?[r.errors.length?r.errors.map(x=>reason[x]||x).join('، '):r.lotId?'جاهز للمراجعة':'التشغيلة لم تُسجّل بعد']:[])
+ ]));
+}
 function opening(){
- return title('معاينة أرصدة البداية','مراجعة فقط. المعاينة لا تنشئ رصيدًا ولا تعدّل مخزونًا.')+
- '<section class="surface panelpad"><form class="erp-opening" id="opening-form"><p class="muted">نموذج CSV بسيط: السيارة، كود الصنف، رقم التشغيلة، تاريخ الصلاحية، والكمية بالعلبة. لا نعتبر الجرد المجمع في Excel رصيد تشغيلات جاهز.</p><div class="row erp-links"><a class="btn" href="/erp/opening-template.csv" download>تحميل النموذج</a><label>اختيار CSV <input name="csv" id="open-file" type="file" accept=".csv,text/csv"></label></div><label class="form">محتوى النموذج<textarea id="open-text" name="rows" maxlength="20000" required>'+e(openingText)+'</textarea></label><button class="btn lime" type="submit">راجع الأرصدة</button></form>'+
- (openingReport?'<h2>نتيجة المعاينة</h2><p>'+n(openingReport.valid)+' صف صالح مبدئيًا، بإجمالي '+n(openingReport.validBoxes)+' علبة. لم يُرحّل شيء.</p>'+
- table(['الصف','الكمية بالعلبة','حالة المراجعة'],openingReport.rows.map(r=>[r.row,r.boxes??'—',r.errors.length?r.errors.map(x=>reason[x]||x).join('، '):'صالح للمعاينة'])):'')+'</section>';
+ if(!openingList&&!openingLoading&&!openingError)void openingLoad();
+ const lists=openingList?.batches||[];
+ const dates=x=>new Date(x).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'});
+ const listing=openingDetail?'<div class="erp-links">'+button('العودة للطلبات','opening-back')+'</div><h2>طلب '+e(openingDetail.id.slice(0,8))+'</h2><p>'+e(openingStates[openingDetail.state])+' · '+e(openingDetail.preparedBy)+' · '+n(openingDetail.boxes)+' علبة</p>'+
+  openingRows(openingDetail.rows,false)+
+  (openingDetail.state==='pending'?'<div class="row erp-links">'+(openingDetail.canApprove?button('اعتماد وترحيل الرصيد','opening-approve',openingDetail.id,'lime'):'<p class="muted">الاعتماد لمدير آخر في نفس الفرع وقبل بدء حركة المخزون.</p>')+button('إلغاء الطلب بدون ترحيل','opening-reject',openingDetail.id)+'</div>':'')+
+  (openingDetail.decidedBy?'<p class="muted">آخر قرار: '+e(openingDetail.decidedBy)+' · '+e(dates(openingDetail.decidedAt))+'</p>':''):
+  '<h2>طلبات الأرصدة</h2>'+(lists.length?'<ul class="erp-opening-list">'+lists.map(b=>'<li><span><b>'+e(openingStates[b.state])+'</b> · '+n(b.rowCount)+' صف · '+n(b.boxes)+' علبة <small>'+e(dates(b.preparedAt))+' · '+e(b.preparedBy)+'</small></span>'+button('فتح الطلب','opening-view',b.id)+'</li>').join('')+'</ul>':'<p class="empty">مافيش طلبات محفوظة للفرع.</p>');
+ return title('أرصدة بداية المخزن والسيارات','المعاينة لا تغيّر الرصيد. بعد إرسال الطلب لازم مدير آخر من نفس الفرع يراجعه ويعتمده.')+
+ '<section class="surface panelpad erp-report-block"><h2>مراجعة ملف الجرد</h2><form class="erp-opening" id="opening-form">'+
+ '<p class="muted">اختار نموذج الجرد الفعلي بالتشغيلة وتاريخ الصلاحية. استخدم @WAREHOUSE للمخزن أو اسم السيارة المطابق للنظام. الملف بحد أقصى ١٠٠ صف في الدفعة.</p>'+
+ '<div class="row erp-links"><a class="btn" href="/erp/opening-template.csv" download>تحميل النموذج</a><label>اختيار CSV <input name="csv" id="open-file" type="file" accept=".csv,text/csv"></label></div>'+
+ '<label class="form">محتوى النموذج<textarea id="open-text" name="rows" maxlength="20000" required>'+e(openingText)+'</textarea></label><button class="btn lime" type="submit">راجع الأرصدة</button></form>'+
+ (openingList?.started?'<p class="muted">الفرع بدأ بالفعل حركة مخزون؛ الأرصدة الجديدة تحتاج تسوية جرد وليست رصيد افتتاحي.</p>':'')+
+ (openingReport?'<h2>نتيجة المعاينة</h2><p>'+n(openingReport.valid)+' صف صالح للمعاينة، منها '+n(openingReport.ready)+' صف بتشغيلات مسجّلة. لم يُرحّل شيء.</p>'+
+ openingRows(openingReport.rows)+(openingReport.canSubmit?'<div class="erp-links">'+button('إرسال لمراجعة مدير آخر','opening-submit','','lime')+'</div>':''):'')+'</section>'+
+ '<section class="surface panelpad erp-report-block">'+(openingError?'<p>'+e(openingError)+'</p>'+button('تحديث الطلبات','opening-back'):'')+(openingLoading?'<p role="status">بنحمّل الطلبات…</p>':listing)+'</section>';
+}
+async function openingAction(act,value){
+ if(act==='opening-view')return openingLoad(value);
+ if(act==='opening-back'){openingDetail=null;return openingLoad();}
+ if(act==='opening-submit'){
+  if(!openingReport?.canSubmit||by('open-text')?.value!==openingText)return;
+  await post('opening_submit',{rows:csvRows(openingText)},'الطلب اتبعت لمدير آخر. لسه ما اترحّلش رصيد.');
+ }else if(act==='opening-approve'){
+  if(!openingDetail?.canApprove||openingDetail.id!==value)return;
+  // No automatic approval: the reviewer must opt in on the visible, itemized batch.
+  await post('opening_approve',{batch:value},'تم اعتماد الرصيد وترحيله للمخزن أو السيارة.');
+ }else if(act==='opening-reject'){
+  if(openingDetail?.state!=='pending'||openingDetail.id!==value)return;
+  await post('opening_reject',{batch:value},'اتلغى طلب الرصيد بدون ترحيل.');
+ }
+ openingDetail=null;await openingLoad();
 }
 function csvRows(text){
  const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/).filter(x=>x.trim());
@@ -180,26 +228,29 @@ async function post(action,input,success){
  const debug=JSON.stringify([branch,action,input]);
  if(!pending||pending.debug!==debug)pending={debug,key:crypto.randomUUID()};
  busy=true;render();
- try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;reports.clear();if(action==='invoice'){draft.clear();discountText='';warehouseData=null;}if(Object.hasOwn(moveLabels,action)){warehouseData=null;moveDraft={kind:action};}message(success);await load(branch);}
+ try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;reports.clear();if(action==='invoice'){draft.clear();discountText='';warehouseData=null;}if(action.startsWith('opening_')){openingReport=null;openingText='';warehouseData=null;}if(Object.hasOwn(moveLabels,action)){warehouseData=null;moveDraft={kind:action};}message(success);await load(branch);}
  catch(error){if(error.status>=400&&error.status<500)pending=null;guard(error);}
  finally{busy=false;render();}
 }
 by('login').onsubmit=async evt=>{evt.preventDefault();const b=evt.submitter;b.disabled=true;try{await api('/api/session',Object.fromEntries(new FormData(evt.target)));evt.target.reset();message('');await load('');}catch(err){guard(err);}finally{b.disabled=false;}};
-by('logout').onclick=async()=>{try{await api('/api/sign-out',{});auth(false);openingText='';openingReport=null;message('تم تسجيل الخروج.');}catch(err){guard(err);}};
+by('logout').onclick=async()=>{try{await api('/api/sign-out',{});auth(false);message('تم تسجيل الخروج.');}catch(err){guard(err);}};
 by('branch').onchange=async()=>{
  if(busy){by('branch').value=branch;return;}
- const next=by('branch').value;busy=true;by('branch').disabled=true;openingText='';openingReport=null;message('');render();
+ const next=by('branch').value;busy=true;by('branch').disabled=true;resetOpening();message('');render();
  try{await load(next);}catch(err){by('branch').value=branch;guard(err);}finally{busy=false;by('branch').disabled=false;render();}
 };
-scene.addEventListener('input',evt=>{if(evt.target.id==='sale-discount'){discountText=evt.target.value;updateInvoiceTotals();}});
+scene.addEventListener('input',evt=>{if(evt.target.id==='sale-discount'){discountText=evt.target.value;updateInvoiceTotals();}
+ if(evt.target.id==='open-text'){openingText=evt.target.value;openingReport=null;const send=scene.querySelector('[data-act="opening-submit"]');if(send)send.disabled=true;}
+});
 scene.addEventListener('change',evt=>{if(reports.change(evt.target))return;const {id,value}=evt.target;
  if(evt.target.form?.id==='warehouse-form'){moveDraft=Object.fromEntries(new FormData(evt.target.form));if(id==='kind'||id==='stock-van')delete moveDraft['stock-lot'];if(['kind','stock-van','stock-lot','stock-transfer'].includes(id)){delete moveDraft.boxes;render();}return;}
  if(id==='vehicle')vehicle=value;else if(id==='customer')customer=value;else if(id==='channel')channel=value;else if(id==='unit')unit=value;
- else if(id==='open-file'){const f=evt.target.files[0];if(f?.size>20000){message('الملف أكبر من الحد المسموح.');return;}if(f)void f.text().then(text=>{openingText=text;by('open-text').value=text;}).catch(guard);return;}
+ else if(id==='open-file'){const f=evt.target.files[0];if(f?.size>20000){message('الملف أكبر من الحد المسموح.');return;}if(f){const uploadBranch=branch;void f.text().then(text=>{if(branch===uploadBranch&&view==='opening'){openingText=text;openingReport=null;render();}}).catch(guard);}return;}
  else return;render();
 });
 scene.addEventListener('click',evt=>{const b=evt.target.closest('[data-act]');if(!b||busy||!ctx)return;
  const {act,value}=b.dataset;
+ if(act.startsWith('opening-')){void openingAction(act,value).catch(guard);return;}
  if(act==='retry-warehouse'){warehouseIssue='';render();return;}
  if(act==='post-invoice'){const totals=invoiceTotals();if(!totals.valid||!draft.size)return;void post('invoice',{vehicle,customer,channel,discountBps:totals.rate,lines:[...draft.values()]},'اتسجلت الفاتورة بالصافي واتخصمت الكمية من عهدة السيارة.');return;}
  const [product,u]=act==='add'?[value,unit]:value.split(':');

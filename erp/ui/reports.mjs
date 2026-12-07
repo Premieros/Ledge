@@ -1,7 +1,7 @@
 export const sections={'report-sales':'المبيعات','report-stock':'المخازن','report-finance':'المالية'};
 export function createReports({api,e,n,money,table,title,select,message,guard,refresh}){
  const state={location:'',from:'',through:'',rep:'',key:'',report:null,error:'',loading:'',posting:false,pending:null,statement:null,statementLoading:false,statementRequest:null};
- const labels={transfer_ship:'صرف تحويل',transfer_receive:'استلام تحويل',van_load:'تحميل سيارة',van_return:'رد من سيارة',factory_receive:'استلام سابق من المصنع',remittance:'توريد مندوب',remit:'توريد مندوب',expense:'مصروف'};
+ const labels={opening_stock:'رصيد افتتاحي للمخزن',opening_van:'رصيد افتتاحي للسيارة',transfer_ship:'صرف تحويل',transfer_receive:'استلام تحويل',van_load:'تحميل سيارة',van_return:'رد من سيارة',factory_receive:'استلام سابق من المصنع',remittance:'توريد مندوب',remit:'توريد مندوب',expense:'مصروف'};
  const card=(label,value)=>'<div class="surface panelpad erp-kpi"><small>'+e(label)+'</small><strong>'+e(value)+'</strong></div>';
  const cards=(...entries)=>'<div class="erp-kpis">'+entries.map(x=>card(...x)).join('')+'</div>';
  const block=(name,html,sub='')=>'<section class="surface panelpad erp-report-block"><h2>'+e(name)+'</h2>'+(sub?'<p class="muted">'+e(sub)+'</p>':'')+html+'</section>';
@@ -27,7 +27,7 @@ export function createReports({api,e,n,money,table,title,select,message,guard,re
   if(!state.through){state.through=ctx.date;state.from=ctx.date.slice(0,8)+'01';}
   const key=JSON.stringify([section,state.location,state.from,state.through]);
   const subtitle=section==='sales'?'لوحة الإدارة للفروع والمناديب. البيع والتحصيل رقمان منفصلان.':section==='stock'?'أرصدة الأصناف الحالية وحركات المخزون والتحميل الفعلي خلال الفترة.':'خزينة كل فرع، حركة الحسابات، وتوجيه المصاريف وتحليلها.';
-  const operational=ctx.role==='manager'?(section==='sales'?op('بيع التوزيع','sales')+op('تحصيل العملاء','collect'):section==='stock'?op('أذون وحركة المخزن','warehouse')+op('أرصدة البداية','opening'):op('توريد الخزينة','treasury')):'';
+  const operational=ctx.role==='manager'?(section==='sales'?op('بيع التوزيع','sales')+op('تحصيل العملاء','collect'):section==='stock'?op('أذون وحركة المخزن','warehouse')+op('أرصدة البداية واعتمادها','opening'):op('توريد الخزينة','treasury')):'';
   const header=title(sections[route],subtitle)+(operational?'<div class="row erp-links">'+operational+'</div>':'')+
    '<section class="surface panelpad"><form id="reports-filter" class="erp-fields">'+
    select('نطاق العرض','report-branch',[['*','كل الفروع المتاحة'],...selected.map(b=>[b.id,b.name])],state.location||'*')+

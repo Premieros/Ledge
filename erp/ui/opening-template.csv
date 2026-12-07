@@ -1,1 +1,3 @@
 vehicle,sku,lot,expiry,box_count
+@WAREHOUSE,EXAMPLE-SKU,EXAMPLE-LOT,2030-01-01,24
+اسم السيارة,EXAMPLE-SKU,EXAMPLE-LOT,2030-01-01,6

@@ -49,3 +49,9 @@
  .erp-screen .navlink{flex:0 0 auto;padding-inline:.5rem;font-size:.79rem;min-inline-size:3.1rem}
  .erp-screen .rail{overflow-x:auto}
 }
+.erp-opening-list{list-style:none;padding:0;display:grid;gap:.5rem}
+.erp-opening-list li{display:flex;align-items:center;justify-content:space-between;gap:.6rem;flex-wrap:wrap;padding:.55rem .7rem;background:var(--muted-bg);border-radius:12px}
+.erp-opening-list small{display:block;color:var(--muted)}
+.erp-opening .erp-links{flex-wrap:wrap;max-inline-size:100%}
+.erp-opening .erp-links label{min-inline-size:0;max-inline-size:100%;overflow-wrap:anywhere}
+.erp-opening input[type=file]{display:block;inline-size:100%;max-inline-size:100%;font-size:.82rem}
