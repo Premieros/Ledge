@@ -1,0 +1,133 @@
+const by=x=>document.getElementById(x),scene=by('scene');
+const e=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;',"'":'&#39;','"':'&quot;'}[c]));
+const number=new Intl.NumberFormat('ar-EG'),cash=new Intl.NumberFormat('ar-EG',{style:'currency',currency:'EGP'});
+const money=x=>cash.format(x/100),n=x=>number.format(x);
+const button=(name,act,value='',style='')=>'<button class="btn '+style+'" type="button" data-act="'+act+'" data-value="'+e(value)+'">'+e(name)+'</button>';
+const opt=(items,value)=>items.map(([k,v])=>'<option value="'+e(k)+'" '+(k===value?'selected':'')+'>'+e(v)+'</option>').join('');
+const select=(title,id,items,value='')=>'<label class="form">'+e(title)+'<select id="'+id+'" name="'+id+'" required>'+opt(items,value)+'</select></label>';
+const input=(title,name,type,attrs='')=>'<label class="form">'+e(title)+'<input name="'+name+'" type="'+type+'" '+attrs+' required></label>';
+const title=(header,sub)=>'<div class="erp-top"><h1>'+e(header)+'</h1><p class="muted">'+e(sub)+'</p></div>';
+const table=(columns,rows)=>'<div class="erp-table"><table><thead><tr>'+columns.map(c=>'<th scope="col">'+e(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(value=>'<td>'+e(value)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+let ctx=null,branch='',view='',channel='wholesale',unit='carton',vehicle='',customer='',busy=false, pending=null;
+const draft=new Map();
+const tabs={sales:'بيع التوزيع',collect:'تحصيل العميل',treasury:'توريد الخزنة',opening:'معاينة أرصدة البداية'};
+const message=x=>{by('feedback').textContent=x||'';};
+async function api(path,data){
+ const r=await fetch(path,{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
+ const v=await r.json().catch(()=>({}));
+ if(!r.ok)throw Object.assign(Error(v.error||'تعذر تنفيذ الطلب.'),{status:r.status});
+ return v;
+}
+function auth(open){
+ document.body.classList.toggle('erp-signed',open);
+ for(const id of ['nav','logout','work','branch-field'])by(id).hidden=!open;
+ by('login-pane').hidden=open;
+ if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;}
+}
+async function load(id){
+ const first=await api('/api/erp/workspace'+(id?'?branch='+encodeURIComponent(id):''));
+ if(!first.branches.length){ctx=null;auth(true);scene.innerHTML=title('لا يوجد فرع مسند','المدير لازم يربط حسابك بفرع قبل التشغيل.');return;}
+ if(!id) return load(first.branches[0].id);
+ if(id!==branch){draft.clear();pending=null;vehicle='';customer='';}
+ ctx=first;branch=id;auth(true);by('branch').innerHTML=opt(ctx.branches.map(b=>[b.id,b.name]),branch);render();
+}
+const choices=()=>ctx.role==='manager'?Object.keys(tabs):ctx.role==='rep'?['sales','collect']:['treasury'];
+const stock=(id,v=vehicle)=>ctx.stock.find(x=>x.product===id&&x.vehicle===v)?.boxes??0;
+const price=(id,u)=>ctx.prices.find(x=>x.product===id&&x.channel===channel&&x.unit===u)?.cents;
+function render(){
+ if(!ctx)return;
+ const requested=location.hash.slice(1), routes=choices();
+ view=routes.includes(requested)?requested:routes[0];if(requested!==view)history.replaceState(null,'','#'+view);
+ document.querySelectorAll('#nav a.navlink').forEach(a=>{const tab=a.hash.slice(1);a.hidden=!routes.includes(tab);if(tab===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ scene.innerHTML=({sales,collect,treasury,opening}[view])();
+ scene.querySelectorAll('button,select').forEach(x=>{if(busy)x.disabled=true;});
+}
+function sales(){
+ vehicle=ctx.vehicles.some(x=>x.id===vehicle)?vehicle:ctx.vehicles[0]?.id||'';
+ customer=ctx.customers.some(x=>x.id===customer)?customer:ctx.customers[0]?.id||'';
+ const picks=ctx.products;
+ const rows=[...draft.values()];
+ const total=rows.some(x=>price(x.product,x.unit)==null)?null:rows.reduce((a,x)=>a+price(x.product,x.unit)*x.quantity,0);
+ return title('بيع التوزيع','تسجيل فاتورة فعلية على قاعدة الاختبار. الخصم يتم من عهدة السيارة حسب التشغيلات الصالحة.')+
+ '<div class="twocol register-layout"><div class="register-catalog"><section class="surface panelpad erp-fields">'+
+ select('السيارة','vehicle',ctx.vehicles.map(v=>[v.id,v.label]),vehicle)+select('العميل','customer',ctx.customers.map(c=>[c.id,c.name]),customer)+
+ select('نوع البيع','channel',[['wholesale','جملة'],['retail','تجزئة']],channel)+select('الوحدة','unit',[['carton','كرتونة'],['box','علبة']],unit)+
+ '</section><div class="product-grid register-menu erp-catalog">'+picks.map(p=>{
+  const val=price(p.id,unit),amount=stock(p.id);
+  return '<article class="pos-product-frame"><button class="product" data-act="add" data-value="'+e(p.id)+'" type="button" '+(val==null||amount<(unit==='carton'?p.boxes:1)?'disabled':'')+'><span class="thumb">▣</span><span class="pos-product-copy"><strong>'+e(p.name)+'</strong><small>'+e(p.sku)+' · متاح '+n(amount)+' علبة</small></span><span class="numeric">'+e(val==null?'بدون سعر':money(val))+'</span><span class="pos-add" aria-hidden="true">+</span></button></article>';
+ }).join('')+'</div></div><section class="surface panelpad ticket"><h2>مسودة الفاتورة</h2><div id="sale-lines">'+(rows.length?rows.map(x=>'<div class="erp-draft-row"><span><b>'+e(picks.find(p=>p.id===x.product)?.name)+'</b><br><small>'+e(x.unit==='carton'?'كرتونة':'علبة')+'</small></span><span class="row">'+button('−','minus',x.product+':'+x.unit)+'<b>'+n(x.quantity)+'</b>'+button('+','plus',x.product+':'+x.unit)+'</span></div>').join(''):'<p class="empty">اختار صنف للفاتورة.</p>')+
+ '</div><dl class="summary"><dt class="total">الإجمالي</dt><dd class="total">'+e(total==null?'—':money(total))+'</dd></dl>'+
+ (rows.length&&vehicle&&customer&&total!=null?button('تسجيل فاتورة الاختبار','post-invoice','','lime'):'')+'</section></div>';
+}
+function collect(){
+ const due=ctx.invoices.filter(r=>r.due>0);
+ return title('تحصيل العميل','التحصيل يقلل المديونية ويزيد النقد مع المندوب، ولا يضيفه لخزنة الفرع تلقائيًا.')+
+ '<section class="surface panelpad"><form id="collect-form" class="erp-record">'+select('الفاتورة','invoice',due.map(r=>[r.id,r.customer+' · '+r.id.slice(0,8)+' · المتبقي '+money(r.due)]))+
+ input('المبلغ بالجنيه','amount','number','min=".01" step=".01" max="1000000000"')+(due.length?'<button class="btn lime" type="submit">تسجيل التحصيل</button>':'<p class="empty">مافيش فواتير عليها رصيد في العرض.</p>')+'</form></section>';
+}
+function treasury(){
+ const reps=ctx.representatives.filter(r=>r.held>0);
+ return title('توريد الخزنة','تسجيل المبلغ المستلم من المندوب فقط. لا يكرر البيع أو التحصيل.')+
+ '<section class="surface panelpad"><form id="remit-form" class="erp-record">'+select('المندوب','rep',reps.map(r=>[r.login,r.label+' · '+money(r.held)]))+
+ input('المبلغ بالجنيه','amount','number','min=".01" step=".01" max="1000000000"')+(reps.length?'<button class="btn lime" type="submit">تسجيل التوريد</button>':'<p class="empty">مافيش نقد مع المناديب في العرض.</p>')+'</form></section>';
+}
+let openingText='', openingReport=null;
+const reason={row:'صف غير صالح',vehicle:'السيارة مش معرفة في الفرع',sku:'الصنف مش معروف',boxes:'عدد العلب غير صالح',expiry:'تاريخ الصلاحية ناقص أو غير صالح',expired:'التشغيلة منتهية',lot:'رقم التشغيلة غير صالح',lot_conflict:'التشغيلة لا تطابق الصنف أو الصلاحية أو مش مفرج عنها',existing_stock:'للتشغيلة رصيد موجود في السيارة',duplicate:'التشغيلة مكررة لنفس السيارة'};
+function opening(){
+ return title('معاينة أرصدة البداية','مراجعة فقط. المعاينة لا تنشئ رصيدًا ولا تعدّل مخزونًا.')+
+ '<section class="surface panelpad"><form class="erp-opening" id="opening-form"><p class="muted">نموذج CSV بسيط: السيارة، كود الصنف، رقم التشغيلة، تاريخ الصلاحية، والكمية بالعلبة. لا نعتبر الجرد المجمع في Excel رصيد تشغيلات جاهز.</p><div class="row erp-links"><a class="btn" href="/erp/opening-template.csv" download>تحميل النموذج</a><label>اختيار CSV <input name="csv" id="open-file" type="file" accept=".csv,text/csv"></label></div><label class="form">محتوى النموذج<textarea id="open-text" name="rows" maxlength="20000" required>'+e(openingText)+'</textarea></label><button class="btn lime" type="submit">راجع الأرصدة</button></form>'+
+ (openingReport?'<h2>نتيجة المعاينة</h2><p>'+n(openingReport.valid)+' صف صالح مبدئيًا، بإجمالي '+n(openingReport.validBoxes)+' علبة. لم يُرحّل شيء.</p>'+
+ table(['الصف','الكمية بالعلبة','حالة المراجعة'],openingReport.rows.map(r=>[r.row,r.boxes??'—',r.errors.length?r.errors.map(x=>reason[x]||x).join('، '):'صالح للمعاينة'])):'')+'</section>';
+}
+function csvRows(text){
+ const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/).filter(x=>x.trim());
+ const delim=lines[0]?.includes('\t')?'\t':',';
+ const keys=['vehicle','sku','lot','expiry','box_count'];
+ if(lines[0]?.split(delim).map(x=>x.trim()).join(',')!==keys.join(',')||lines.length<2||lines.length>101)throw Error('استخدم عناوين النموذج، وحد أقصى ١٠٠ صف.');
+ return lines.slice(1).map(line=>{const cells=line.split(delim).map(x=>x.trim());if(cells.length!==5||cells.some(c=>c.length>100||c.includes('"')))throw Error('كل سطر لازم يحتوي خمس خانات بدون فواصل داخل الخانة.');return Object.fromEntries(keys.map((k,i)=>[k,cells[i]]));});
+}
+function guard(error){message(error.message);if(error.status===401)auth(false);}
+async function post(action,input,success){
+ if(busy)return;
+ const debug=JSON.stringify([branch,action,input]);
+ if(!pending||pending.debug!==debug)pending={debug,key:crypto.randomUUID()};
+ busy=true;render();
+ try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;if(action==='invoice')draft.clear();message(success);await load(branch);}
+ catch(error){if(error.status>=400&&error.status<500)pending=null;guard(error);}
+ finally{busy=false;render();}
+}
+by('login').onsubmit=async evt=>{evt.preventDefault();const b=evt.submitter;b.disabled=true;try{await api('/api/session',Object.fromEntries(new FormData(evt.target)));evt.target.reset();message('');await load('');}catch(err){guard(err);}finally{b.disabled=false;}};
+by('logout').onclick=async()=>{try{await api('/api/sign-out',{});auth(false);openingText='';openingReport=null;message('تم تسجيل الخروج.');}catch(err){guard(err);}};
+by('branch').onchange=async()=>{
+ if(busy){by('branch').value=branch;return;}
+ const next=by('branch').value;busy=true;by('branch').disabled=true;openingText='';openingReport=null;message('');render();
+ try{await load(next);}catch(err){by('branch').value=branch;guard(err);}finally{busy=false;by('branch').disabled=false;render();}
+};
+scene.addEventListener('change',evt=>{const {id,value}=evt.target;
+ if(id==='vehicle')vehicle=value;else if(id==='customer')customer=value;else if(id==='channel')channel=value;else if(id==='unit')unit=value;
+ else if(id==='open-file'){const f=evt.target.files[0];if(f?.size>20000){message('الملف أكبر من الحد المسموح.');return;}if(f)void f.text().then(text=>{openingText=text;by('open-text').value=text;}).catch(guard);return;}
+ else return;render();
+});
+scene.addEventListener('click',evt=>{const b=evt.target.closest('[data-act]');if(!b||busy||!ctx)return;
+ const {act,value}=b.dataset;
+ if(act==='post-invoice'){void post('invoice',{vehicle,customer,channel,lines:[...draft.values()]},'اتسجلت فاتورة الاختبار واتخصمت الكمية من عهدة السيارة.');return;}
+ const [product,u]=act==='add'?[value,unit]:value.split(':');
+ const key=product+':'+u,count=(draft.get(key)?.quantity||0)+(act==='minus'?-1:1);
+ if(count>0)draft.set(key,{product,unit:u,quantity:Math.min(count,1000)});else draft.delete(key);
+ render();
+});
+scene.addEventListener('submit',async evt=>{
+ evt.preventDefault();if(busy||!ctx)return;const form=evt.target,data=Object.fromEntries(new FormData(form));
+ if(form.id==='collect-form'||form.id==='remit-form'){
+  const amountCents=Math.round(Number(data.amount)*100);
+  if(form.id==='collect-form')void post('collect',{invoice:data.invoice,amountCents},'اتسجل تحصيل العميل، ولسه منفصل عن خزنة الفرع.');
+  else void post('remit',{rep:data.rep,amountCents},'اتسجل توريد المندوب لخزنة الفرع.');
+ }else if(form.id==='opening-form'){
+  openingText=data.rows;openingReport=null;
+  busy=true;render();
+  try{const rows=csvRows(openingText);openingReport=await api('/api/erp/opening',{branch,rows});message('المراجعة تمت من غير ترحيل أي رصيد.');}
+  catch(err){guard(err);}finally{busy=false;render();}
+ }
+});
+window.addEventListener('hashchange',()=>{message('');render();});
+void load('').catch(err=>{if(err.status===401)auth(false);else guard(err);});

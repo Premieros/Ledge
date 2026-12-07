@@ -1,0 +1,8 @@
+[hidden]{display:none!important}.erp-screen:not(.erp-signed) main,.erp-screen:not(.erp-signed) header{margin-inline:0}
+.erp-login{max-width:530px;margin:7vh auto;padding:26px!important}.erp-login .form{margin-block:12px}.erp-login input{width:100%}
+.erp-screen #feedback{font-weight:740;color:var(--ink);margin:12px 0}.erp-screen #feedback:not(:empty){background:var(--muted-bg);border:1px solid var(--border);padding:8px 12px;border-radius:12px}
+.erp-top{margin-block:16px 10px}.erp-top h1{margin:0}.erp-top p{margin:3px 0}.erp-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:10px}
+.erp-fields .form{margin:0}.erp-fields select{width:100%;min-width:0}.erp-catalog{margin-top:12px}.erp-catalog .thumb{display:grid;place-items:center}
+.erp-screen .head-actions{margin-inline-start:auto}.erp-screen .register-command form,.erp-record{display:grid;gap:10px}.erp-draft-row{display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 0;border-bottom:1px solid var(--border)}
+.erp-screen #sale-lines button{min-width:34px}.erp-table{overflow:auto}.erp-table table{width:100%;min-width:420px}.erp-links{margin-block:8px}.erp-opening{display:grid;gap:9px}.erp-opening textarea{width:100%;min-height:106px;padding:8px;color:var(--ink);background:var(--surface);border:1px solid var(--border);border-radius:12px;font:inherit}
+@media(max-width:480px){.erp-screen .shop{display:none}.erp-screen #branch{max-width:125px}}

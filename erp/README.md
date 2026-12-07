@@ -20,3 +20,9 @@ The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a di
 - Wire the existing Ledge interface to authenticated, non-public ERP endpoints; add user provisioning and review by branch, outlet selection, onboarding and controlled opening balances. Excel imports should land in a reconciliation preview before any posting.
 - Add warehouse receiving, factory batch output, vehicle loading/return and transfer/receipt as separate stock documents before using live inventory. Test expiry quarantine, reconciliation and adjustment approvals.
 - Add invoice reversals, returns, non-cash settlement, treasury outflows and daily close; build the general ledger, reconciliation, reporting and backup/recovery. No tax invoices or statutory accounting are claimed by this pilot.
+
+## Local workspace and opening review
+
+Apply `erp/002_workspace.sql` **after** `001_core.sql` in the disposable database. With the existing Ledge accounts and the dedicated ERP flag enabled, open `/erp/` on the isolated Worker. The sales screen uses the existing Ledge product-card and ticket styles, reads the authorized branch/vehicle catalog, and posts through the same authenticated server that handles collections and remittances. The public GitHub Pages build remains unchanged and does not gain a public write endpoint.
+
+For opening **vehicle** stock, the manager can use `/erp/opening-template.csv`: exact existing vehicle label, SKU, lot code, expiry (ISO date) and physical quantity in boxes. Upload a plain UTF-8 CSV, or paste the same five columns as TSV. The preview checks branch ownership, product, lot identity, expiry, duplicates and existing stock. It writes nothing. Warehouse opening stock, approvals and the actual opening posting are not implemented in this step. The uploaded branch Excel worksheets give useful book and physical totals but not a reliable per-vehicle lot-and-expiry opening file; never invent lot fields or load that data into this test.

@@ -24,3 +24,14 @@ export async function erp(db,user,method,params,body){
   return await db.transaction('snapshot',async({all})=>(await all('SELECT ledge_erp.branch_summary(?,?::uuid,?::date,?::date) AS result',user.login,branch,from,through))[0].result);
  }catch(error){throw map(error);}
 }
+
+export async function erpWorkspace(db,user,branch){
+ if(branch!=null&&!uuid.test(branch))throw invalid();
+ try{return await db.transaction('snapshot',async({all})=>(await all('SELECT ledge_erp.workspace(?,?::uuid) AS result',user.login,branch))[0].result);}
+ catch(error){throw map(error);}
+}
+export async function openingReview(db,user,data){
+ if(!data||!uuid.test(data.branch)||!Array.isArray(data.rows)||data.rows.length<1||data.rows.length>100)throw invalid();
+ try{return await db.transaction('snapshot',async({all})=>(await all('SELECT ledge_erp.review_opening(?,?::uuid,?::jsonb) AS result',user.login,data.branch,JSON.stringify(data.rows)))[0].result);}
+ catch(error){throw map(error);}
+}
