@@ -2,6 +2,10 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import {isBuiltin} from 'node:module';
 const files={
+ '/distribution/':['distribution/index.html','text/html;charset=utf-8'],
+ '/distribution/app.mjs':['distribution/app.mjs','text/javascript;charset=utf-8'],
+ '/distribution/ops.mjs':['distribution/ops.mjs','text/javascript;charset=utf-8'],
+ '/distribution/style.css':['distribution/style.css','text/css;charset=utf-8'],
  '/shared.html':['shared.html','text/html;charset=utf-8'],
  '/shared.mjs':['shared.mjs','text/javascript;charset=utf-8'],
  '/shared.css':['shared.css','text/css;charset=utf-8'],

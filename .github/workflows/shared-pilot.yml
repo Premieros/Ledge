@@ -38,6 +38,7 @@ jobs:
           CREATE ROLE service_role;
           SQL
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261206153500_ledge_kitchen.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f supabase/migrations/20261207063900_ledge_distribution_pilot.sql
           psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -c "ALTER ROLE ledge_runtime LOGIN PASSWORD 'disposable-ci-ledger';"
       - name: Verify SQLite and PostgreSQL
         env:

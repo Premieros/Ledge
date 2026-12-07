@@ -48,7 +48,7 @@ function navigate(){
 }
 function account(u){
  generation++;user=u;snapshot=null;tag='';cart.clear();pendingMemory=null;busy.clear();view='';sending=false;
- set('login-pane',!u);for(const id of ['nav','workspace','logout','staff','live'])set(id,!!u);document.body.classList.toggle('signed-in',!!u);
+ set('login-pane',!u);set('factory-link',u?.role==='manager');for(const id of ['nav','workspace','logout','staff','live'])set(id,!!u);document.body.classList.toggle('signed-in',!!u);
  if(!u)return;
  faves=read('ledge-favorites-'+u.login,[]);if(!Array.isArray(faves))faves=[];
  category='';by('search').value='';by('staff').textContent=u.label+' · '+roles[u.role];by('live').textContent='جاري الاتصال';navigate();

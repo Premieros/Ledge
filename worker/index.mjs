@@ -2,6 +2,7 @@ import {Buffer} from 'node:buffer';
 import {createHash,timingSafeEqual} from 'node:crypto';
 import {createKitchenStore,BadRequest} from '../server/kitchen-store.mjs';
 import {workerDatabase} from './postgres.mjs';
+import {distribution} from './distribution.mjs';
 import {assets} from './generated-assets.mjs';
 
 const headers={
@@ -32,16 +33,17 @@ async function body(req){
 export default {
  async fetch(req,env,ctx){
   const url=new URL(req.url), path=url.pathname, method=req.method;
-  let store;
+  let store,db;
   try{
-   if((method==='GET'||method==='HEAD')&&path==='/')return new Response(null,{status:302,headers:{...headers,Location:'/shared.html'}});
+   if((method==='GET'||method==='HEAD')&&path==='/')return new Response(null,{status:302,headers:{...headers,Location:'/distribution/'}});
    if((method==='GET'||method==='HEAD')&&Object.hasOwn(assets,path)){
     const [type,data,binary]=assets[path];
     return new Response(method==='HEAD'?null:binary?Buffer.from(data,'base64'):data,{headers:{...headers,'Content-Type':type}});
    }
    if(!path.startsWith('/api/'))bad(404,'Not found.');
    if(method==='POST'&&(req.headers.get('origin')!==url.origin||req.headers.get('sec-fetch-site')==='cross-site'))bad(403,'Cross-site request not allowed.');
-   store=createKitchenStore(workerDatabase(env.LEDGE_DB?.connectionString));
+   db=workerDatabase(env.LEDGE_DB?.connectionString);
+   store=createKitchenStore(db);
    if(method==='GET'&&path==='/api/health'){await store.check();return response(200,{ready:true});}
    if(method==='POST'&&path==='/api/setup'){
     const b=await body(req), roles={manager:['ledge.manager','مدير'],register:['ledge.cashier','الكاشير'],kitchen:['ledge.kitchen','المطبخ']};
@@ -57,6 +59,7 @@ export default {
    }
    const session=sessionId(req), user=await store.actor(session);
    if(!user)bad(401,'Sign in first.');
+   if(path==='/api/distribution'&&(method==='GET'||method==='POST'))return response(200,await distribution(db,user,method==='POST'?await body(req):undefined));
    if(method==='POST'&&path==='/api/sign-out'){await body(req);await store.endSession(session);return response(200,{ok:true},{'Set-Cookie':cookie('',0)});}
    if(method==='GET'&&path==='/api/board'){
     const snap=await store.board(user),etag='"'+snap.rev+'-'+user.role+'"';
