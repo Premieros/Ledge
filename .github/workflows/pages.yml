@@ -26,7 +26,7 @@ jobs:
       - uses: actions/configure-pages@v5
       - run: |
           mkdir public
-          cp index.html styles.css app.mjs model.mjs restaurant.mjs shifts.mjs daily.mjs materials.mjs locale.mjs bookings.mjs public/
+          cp index.html styles.css app.mjs model.mjs restaurant.mjs shifts.mjs daily.mjs materials.mjs locale.mjs bookings.mjs customer-history.mjs public/
           cp -R fonts public/
           touch public/.nojekyll
       - uses: actions/upload-pages-artifact@v3

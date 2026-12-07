@@ -1,4 +1,16 @@
 const ar = {
+ "Customer history":"سجل العميل",
+ "Choose a customer":"اختار عميلًا",
+ "Show history":"عرض السجل",
+ "Recorded invoices and refunds. Customers are matched by the exact recorded name, not by an account ID.":"الفواتير والمرتجعات المسجلة. التجميع بالاسم المطابق كما هو مكتوب وليس برقم حساب.",
+ "Currency not recorded":"العملة غير مسجّلة",
+ "Maximum discount %":"الحد الأقصى للخصم ٪",
+ "Discount exceeds the allowed limit or is invalid.":"الخصم غير صالح أو أكبر من الحد المسموح.",
+ "Open receipt print after payment":"فتح طباعة الإيصال بعد السداد",
+ "Uses your browser print dialog. Off by default.":"تُستخدم نافذة الطباعة في المتصفح. الخيار مغلق افتراضيًا.",
+ "Receipt print preference saved":"اتحفظ إعداد طباعة الإيصال.",
+ "No activity in this period.":"مافيش حركة في الفترة دي.",
+
  "Branch sales": "مبيعات الفروع",
  "Stock transfers": "تحويلات المخازن",
  "Sales reporting is separate from inventory transfers.": "مبيعات الفروع منفصلة عن تحويلات المخازن.",

@@ -32,14 +32,23 @@ export function seed(now=Date.now()){
  });
  return {settings,products,orders,counts:[],purchase:[{id:1001,supplier:suppliers[0],date:now-day,status:'Sent',items:[{id:1,qty:6,cost:52000},{id:5,qty:12,cost:4800}]},{id:1000,supplier:suppliers[2],date:now-3*day,status:'Received',receivedAt:now-day,items:[{id:3,qty:10,cost:1300}]}]};
 }
+export function discountLimit(settings){
+ const n=settings.maxDiscount;
+ return Number.isFinite(n)&&n>=0&&n<=100?n:15;
+}
+export function validateDiscount(settings,n){
+ if(!Number.isFinite(n)||n<0||n>discountLimit(settings)||Math.abs(n*100-Math.round(n*100))>1e-7)throw Error('Discount exceeds the allowed limit or is invalid.');
+ return n;
+}
 export function sell(db,{cart,discount=0,customer='Walk-in',payment='Cash',channel='In store'},now=Date.now()){
+ validateDiscount(db.settings,discount);
  const lines=Object.entries(cart).map(([id,qty])=>{
   const p=db.products.find(x=>x.id===+id);
   if(!p||!Number.isInteger(qty)||qty<1||(db.settings.allowNegativeStock!==true&&qty>p.stock))throw Error('There is not enough stock for this ticket.');
   return {...p,qty};
  });
  if(!lines.length)throw Error('Add a product to the ticket first.');
- const o={id:Math.max(6721,...db.orders.map(x=>x.id))+1,date:now,customer:customer.trim()||'Walk-in',channel,payment,discount,taxRate:db.settings.tax,status:channel==='Online'?'To ship':'Completed',lines,...totals(lines,discount,db.settings.tax)};
+ const o={id:Math.max(6721,...db.orders.map(x=>x.id))+1,date:now,currency:db.settings.currency,customer:customer.trim()||'Walk-in',channel,payment,discount,taxRate:db.settings.tax,status:channel==='Online'?'To ship':'Completed',lines,...totals(lines,discount,db.settings.tax)};
  lines.forEach(l=>db.products.find(x=>x.id===l.id).stock-=l.qty);db.orders.unshift(o);return o;
 }
 export function refund(db,id,now=Date.now()){

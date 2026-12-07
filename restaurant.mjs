@@ -1,5 +1,5 @@
 import {closeArrivals,transferArrivals} from './bookings.mjs';
-import {seed,sell,totals} from './model.mjs';
+import {seed,sell,totals,validateDiscount} from './model.mjs';
 export const areas=['Main room','Terrace','Private room'];
 export const menuCategories=['Starters','Mains','Desserts','Drinks'];
 const menu=[
@@ -70,12 +70,13 @@ export function advanceDish(db,key,token){
  l.state=next;return next;
 }
 export function ticketTotal(db,ticket){
+ validateDiscount(db.settings,ticket.discount??0);
  const lines=Object.entries(ticket.cart).map(([pid,qty])=>{
   const product=db.products.find(p=>p.id===+pid);
   if(!product||!Number.isInteger(qty)||qty<1||(db.settings.allowNegativeStock!==true&&qty>product.stock))throw Error('Check item availability before payment.');
   return {...product,qty};
  });
- return totals(lines,ticket.discount,db.settings.tax).total;
+ return totals(lines,ticket.discount??0,db.settings.tax).total;
 }
 export function equalShares(total,count){
  if(!Number.isSafeInteger(total)||total<1||!Number.isInteger(count)||count<2||count>12||count>total)throw Error('Choose 2–12 shares that can each be paid.');

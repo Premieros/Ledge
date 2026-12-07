@@ -48,3 +48,11 @@ This browser-local app implements selected function flows from the references, n
 ### Register presentation and Cairo typography
 
 The register layout uses independently built UI patterns from the Adminium POS reference: quick favorites, catalog tile pinning, card/compact density, and a persistent order ticket. Live operation counts are sourced from current demo tickets and the active drawer, not from the historical sales period. Changes animate only where values actually change, and all motion honors reduced-motion preferences. The locally served Arabic and Latin subsets of [Cairo](https://fonts.google.com/specimen/Cairo) are distributed with their [SIL Open Font License](fonts/OFL-Cairo.txt).
+
+### Premier restaurant feature port
+This branch adapts Premier behavior to the Ledge restaurant model. It does not use Premier's data, authentication, or deployment. The first group covers an editable maximum discount (validated for both single and split checkout), an opt-in browser receipt dialog after successful payment, and a customer sales/refund history by Cairo date with invoice and receipt links. The history matches the exact saved customer name, keeps currencies separate, and does not infer credit balances or missing historical currencies.
+
+Remaining migration areas:
+- First: stable customers and suppliers, customer receivables and supplier payables with real account IDs, and detailed financial reports.
+- Next: server-backed sign-in, branch roles, shared register and kitchen, durable printing preferences, and inventory movements and stock counts with audit history.
+- Then: customer QR ordering, integrations, and further Premier operational features that apply to restaurants. Migrate against a separate Ledge backend; the public restaurant demo stays browser-local.
