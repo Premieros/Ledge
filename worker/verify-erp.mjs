@@ -187,5 +187,38 @@ try{
  assert.equal(statement.movements.length,1);assert.equal(statement.expenseCents,1500);
  assert.equal((await management('account',otherManager,branch,{account:uid(17)})).status,403);
  console.log('PASS: management dashboards, consolidated and scoped sales, current wholesale valuation, period movements, finance/expense posting and account statements.');
+ const workspacePath='/api/erp/workspace?branch='+branch;
+ assert.equal((await req(workspacePath,{cookie:rep})).value.maxDiscountBps,0);
+ await assert.rejects(()=>runtime.query("SELECT ledge_erp.post_without_discount(NULL,NULL,NULL,NULL,NULL)"),e=>e.code==='42501');
+ const discounted={...data,lines:[{...line(1),product:uid(14)}],discountBps:1000};
+ // Seed additional vehicle stock through the existing protected loading path.
+ assert.equal((await run(manager,'van_load',{...load,boxes:8})).status,200);
+ const noCap=await run(rep,'invoice',discounted);assert.equal(noCap.status,409);
+ assert.match(noCap.value.error,/الحد المسموح/);
+ assert.equal((await run(rep,'discount_policy',{maxDiscountBps:1000})).status,403);
+ assert.equal((await run(central,'discount_policy',{maxDiscountBps:1000})).status,403);
+ assert.equal((await run(manager,'discount_policy',{maxDiscountBps:1000},{branch:uid(2)})).status,403);
+ assert.equal((await run(manager,'discount_policy',{maxDiscountBps:10001})).status,400);
+ const policyKey=randomUUID();
+ assert.equal((await run(manager,'discount_policy',{maxDiscountBps:1000},{key:policyKey})).value.maxDiscountBps,1000);
+ assert.equal((await run(manager,'discount_policy',{maxDiscountBps:1000},{key:policyKey})).value.replayed,true);
+ assert.equal((await req(workspacePath,{cookie:rep})).value.maxDiscountBps,1000);
+ assert.equal((await req('/api/erp/workspace?branch='+uid(2),{cookie:otherManager})).value.maxDiscountBps,0);
+ const rejected=await run(rep,'invoice',{...discounted,discountBps:1001});assert.equal(rejected.status,409);
+ assert.equal((await run(rep,'invoice',{...discounted,discountBps:'1000'})).status,400);
+ const discountKey=randomUUID(),net=await run(rep,'invoice',discounted,{key:discountKey});
+ assert.equal(net.status,200);assert.deepEqual([net.value.grossCents,net.value.discountCents,net.value.totalCents,net.value.dueCents],[1000,100,900,900]);
+ const ids=await dbAdmin.query('SELECT gross_cents,discount_cents,discount_bps,total_cents FROM ledge_erp.invoice WHERE id=$1',[net.value.invoiceId]);
+ assert.deepEqual(ids.rows[0],{gross_cents:'1000',discount_cents:'100',discount_bps:1000,total_cents:'900'});
+ assert.equal((await run(rep,'collect',{invoice:net.value.invoiceId,amountCents:901})).status,409);
+ assert.equal((await run(rep,'collect',{invoice:net.value.invoiceId,amountCents:900})).value.dueCents,0);
+ assert.equal((await management('sales',central)).value.totals.salesCents,36800);
+ assert.equal((await run(manager,'discount_policy',{maxDiscountBps:500})).value.maxDiscountBps,500);
+ assert.equal((await run(rep,'invoice',discounted,{key:discountKey})).value.totalCents,900);
+ assert.equal((await run(rep,'invoice',discounted)).status,409);
+ // 0.5 cent is rounded once, half up, at the invoice level.
+ const rounded=await run(rep,'invoice',{...discounted,discountBps:5});
+ assert.equal(rounded.value.discountCents,1);
+ console.log('PASS: independent branch discount policies, authorization, rounded net invoice, customer due, immutable replay and net sales.');
  console.log('PASS: ERP HTTP, branch+role isolation, authenticated actor, FEFO, distinct cash ledgers, rollback, idempotency, concurrency, restricted database role.');
 }finally{await runtime.end();await dbAdmin.end();}

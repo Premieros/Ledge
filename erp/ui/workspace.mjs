@@ -11,7 +11,18 @@ const title=(header,sub)=>'<div class="erp-top"><h1>'+e(header)+'</h1><p class="
 const table=(columns,rows)=>'<div class="erp-table"><table><thead><tr>'+columns.map(c=>'<th scope="col">'+e(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(value=>'<td>'+e(value)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 let ctx=null,branch='',view='',channel='wholesale',unit='carton',vehicle='',customer='',busy=false, pending=null;
 const draft=new Map();
-const tabs={sales:'بيع التوزيع',collect:'تحصيل العميل',treasury:'توريد الخزنة',warehouse:'مخزن الفرع',opening:'معاينة أرصدة البداية'};
+let discountText='';
+const percent=new Intl.NumberFormat('ar-EG',{style:'percent',maximumFractionDigits:2});
+const pct=bps=>percent.format(bps/10000);
+const maxBps=()=>ctx?.maxDiscountBps??0;
+function bps(text){
+ const digits=String(text??'').trim().replace(/[٠-٩۰-۹]/g,c=>String(c.charCodeAt(0)%16)).replace(/[٫,]/g,'.');
+ if(digits==='')return 0;
+ if(!/^\d{1,3}(\.\d{0,2})?$/.test(digits))return null;
+ const [whole,fraction='']=digits.split('.');const value=Number(whole)*100+Number(fraction.padEnd(2,'0'));
+ return value<=10000?value:null;
+}
+const tabs={sales:'بيع التوزيع',collect:'تحصيل العميل',treasury:'توريد الخزنة',settings:'إعدادات الفرع',warehouse:'مخزن الفرع',opening:'معاينة أرصدة البداية'};
 const message=x=>{by('feedback').textContent=x||'';};
 const reports=createReports({api,e,n,money,table,title,select,message,guard,refresh:render});
 async function api(path,data){
@@ -24,7 +35,7 @@ function auth(open){
  document.body.classList.toggle('erp-signed',open);
  for(const id of ['nav','logout','work','branch-field'])by(id).hidden=!open;
  by('login-pane').hidden=open;
- if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;resetWarehouse();reports.reset();}
+ if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;discountText='';resetWarehouse();reports.reset();}
 }
 async function load(id){
  const first=await api('/api/erp/workspace'+(id?'?branch='+encodeURIComponent(id):''));
@@ -34,7 +45,7 @@ async function load(id){
   return;
  }
  if(!id) return load(first.branches[0].id);
- if(id!==branch){draft.clear();pending=null;vehicle='';customer='';resetWarehouse();}
+ if(id!==branch){draft.clear();pending=null;vehicle='';customer='';discountText='';resetWarehouse();}
  ctx=first;branch=id;auth(true);by('branch').innerHTML=opt(ctx.branches.map(b=>[b.id,b.name]),branch);render();
 }
 const choices=()=>[...(ctx.reportBranches.length?Object.keys(sections):[]),...(ctx.role==='manager'?Object.keys(tabs):ctx.role==='rep'?['sales','collect']:ctx.role==='cashier'?['treasury']:[])];
@@ -44,26 +55,50 @@ function render(){
  if(!ctx)return;
  const requested=location.hash.slice(1), routes=choices();
  view=routes.includes(requested)?requested:routes[0];if(requested!==view)history.replaceState(null,'','#'+view);
- document.querySelectorAll('#nav a.navlink').forEach(a=>{const tab=a.hash.slice(1);a.hidden=!routes.includes(tab)||(ctx.role==='manager'&&!Object.hasOwn(sections,tab));if(tab===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- scene.innerHTML=Object.hasOwn(sections,view)?reports.render(view,ctx):({sales,collect,treasury,warehouse,opening}[view])();
+ document.querySelectorAll('#nav a.navlink').forEach(a=>{const tab=a.hash.slice(1);a.hidden=!routes.includes(tab)||(ctx.role==='manager'&&!Object.hasOwn(sections,tab)&&tab!=='settings');if(tab===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ scene.innerHTML=Object.hasOwn(sections,view)?reports.render(view,ctx):({sales,collect,treasury,warehouse,opening,settings}[view])();
  scene.querySelectorAll('button,select').forEach(x=>{if(busy)x.disabled=true;});
+}
+function invoiceTotals(){
+ const rows=[...draft.values()],rate=bps(discountText);
+ const valid=rate!==null&&rate<=maxBps();
+ const gross=rows.some(x=>price(x.product,x.unit)==null)?null:rows.reduce((a,x)=>a+price(x.product,x.unit)*x.quantity,0);
+ const discount=gross==null||!valid?null:Number((BigInt(gross)*BigInt(rate)+5000n)/10000n);
+ return {gross,discount,net:discount==null?null:gross-discount,valid,rate};
+}
+function updateInvoiceTotals(){
+ const {discount,net,valid}=invoiceTotals();
+ if(by('sale-discount-value'))by('sale-discount-value').textContent=discount==null?'—':money(discount);
+ if(by('sale-net'))by('sale-net').textContent=net==null?'—':money(net);
+ if(by('discount-warning'))by('discount-warning').hidden=valid;
+ if(by('sale-discount'))by('sale-discount').setAttribute('aria-invalid',String(!valid));
+ const post=scene.querySelector('[data-act="post-invoice"]');
+ if(post)post.disabled=busy||!draft.size||!vehicle||!customer||net==null;
+}
+function settings(){
+ const branchName=ctx.branches.find(b=>b.id===branch)?.name??'';
+ return title('إعدادات الفرع','الإعدادات هنا تخص الفرع المحدد فقط. تغيير الحد لا يغيّر فاتورة سبق تسجيلها.')+
+ '<section class="surface panelpad erp-policy"><h2>سياسة خصم المبيعات</h2><p class="muted">الفرع: '+e(branchName)+' · الحد الحالي '+e(pct(maxBps()))+'</p>'+
+ '<form id="policy-form" class="erp-fields"><label class="form" for="policy-bps">أقصى خصم مسموح (%)<input id="policy-bps" name="maxPercent" type="text" inputmode="decimal" maxlength="7" dir="ltr" value="'+e(maxBps()/100)+'" aria-describedby="policy-help" required></label>'+
+ '<button class="btn lime" type="submit">حفظ إعدادات الخصم</button></form><p class="muted" id="policy-help">اكتب نسبة من ٠ إلى ١٠٠ بمنزلتين عشريتين كحد أقصى. صفر يمنع الخصم.</p></section>';
 }
 function sales(){
  vehicle=ctx.vehicles.some(x=>x.id===vehicle)?vehicle:ctx.vehicles[0]?.id||'';
  customer=ctx.customers.some(x=>x.id===customer)?customer:ctx.customers[0]?.id||'';
- const picks=ctx.products;
- const rows=[...draft.values()];
- const total=rows.some(x=>price(x.product,x.unit)==null)?null:rows.reduce((a,x)=>a+price(x.product,x.unit)*x.quantity,0);
- return title('بيع التوزيع','تسجيل فاتورة فعلية على قاعدة الاختبار. الخصم يتم من عهدة السيارة حسب التشغيلات الصالحة.')+
- '<div class="twocol register-layout"><div class="register-catalog"><section class="surface panelpad erp-fields">'+
+ const picks=ctx.products,rows=[...draft.values()],calc=invoiceTotals();
+ const lineQty=p=>rows.filter(x=>x.product===p.id).reduce((total,x)=>total+x.quantity*(x.unit==='carton'?p.boxes:1),0);
+ return title('بيع التوزيع','اختار العميل والسيارة، ثم أضف الأصناف وراجع صافي الفاتورة.')+
+ '<div class="twocol register-layout erp-sale-layout"><div class="register-catalog"><section class="surface panelpad erp-sale-context"><h2>بيانات البيع</h2><div class="erp-fields">'+
  select('السيارة','vehicle',ctx.vehicles.map(v=>[v.id,v.label]),vehicle)+select('العميل','customer',ctx.customers.map(c=>[c.id,c.name]),customer)+
  select('نوع البيع','channel',[['wholesale','جملة'],['retail','تجزئة']],channel)+select('الوحدة','unit',[['carton','كرتونة'],['box','علبة']],unit)+
- '</section><div class="product-grid register-menu erp-catalog">'+picks.map(p=>{
-  const val=price(p.id,unit),amount=stock(p.id);
-  return '<article class="pos-product-frame"><button class="product" data-act="add" data-value="'+e(p.id)+'" type="button" '+(val==null||amount<(unit==='carton'?p.boxes:1)?'disabled':'')+'><span class="thumb">▣</span><span class="pos-product-copy"><strong>'+e(p.name)+'</strong><small>'+e(p.sku)+' · متاح '+n(amount)+' علبة</small></span><span class="numeric">'+e(val==null?'بدون سعر':money(val))+'</span><span class="pos-add" aria-hidden="true">+</span></button></article>';
- }).join('')+'</div></div><section class="surface panelpad ticket"><h2>مسودة الفاتورة</h2><div id="sale-lines">'+(rows.length?rows.map(x=>'<div class="erp-draft-row"><span><b>'+e(picks.find(p=>p.id===x.product)?.name)+'</b><br><small>'+e(x.unit==='carton'?'كرتونة':'علبة')+'</small></span><span class="row">'+button('−','minus',x.product+':'+x.unit)+'<b>'+n(x.quantity)+'</b>'+button('+','plus',x.product+':'+x.unit)+'</span></div>').join(''):'<p class="empty">اختار صنف للفاتورة.</p>')+
- '</div><dl class="summary"><dt class="total">الإجمالي</dt><dd class="total">'+e(total==null?'—':money(total))+'</dd></dl>'+
- (rows.length&&vehicle&&customer&&total!=null?button('تسجيل فاتورة الاختبار','post-invoice','','lime'):'')+'</section></div>';
+ '</div></section><div class="erp-catalog-heading"><h2>الأصناف</h2><span class="muted">'+n(picks.length)+' صنف</span></div><div class="product-grid register-menu erp-catalog">'+picks.map(p=>{
+  const val=price(p.id,unit),amount=stock(p.id)-lineQty(p),on=val!=null&&amount>=(unit==='carton'?p.boxes:1);
+  return '<article class="pos-product-frame"><button class="product" data-act="add" data-value="'+e(p.id)+'" type="button" '+(on?'':'disabled')+'><span class="thumb" aria-hidden="true">▣</span><span class="pos-product-copy"><strong>'+e(p.name)+'</strong><small>'+e(p.sku)+' · متاح '+n(Math.max(0,amount))+' علبة</small></span><span class="numeric">'+e(val==null?'بدون سعر':money(val))+'</span><span class="pos-add" aria-hidden="true">+</span></button></article>';
+ }).join('')+'</div></div><section class="surface panelpad ticket erp-sale-ticket"><h2>مسودة الفاتورة</h2><div id="sale-lines">'+(rows.length?rows.map(x=>'<div class="erp-draft-row"><span><b>'+e(picks.find(p=>p.id===x.product)?.name)+'</b><br><small>'+e(x.unit==='carton'?'كرتونة':'علبة')+'</small></span><span class="row">'+button('−','minus',x.product+':'+x.unit)+'<b>'+n(x.quantity)+'</b>'+button('+','plus',x.product+':'+x.unit)+'</span></div>').join(''):'<p class="empty">اختار صنفًا لإضافته للفاتورة.</p>')+
+ '</div><div class="erp-discount-panel"><label class="form">نسبة الخصم (%)<input id="sale-discount" type="text" inputmode="decimal" maxlength="7" dir="ltr" value="'+e(discountText)+'" placeholder="0" '+(maxBps()===0?'disabled':'')+' aria-invalid="'+!calc.valid+'" aria-describedby="discount-cap discount-warning"></label>'+
+ '<p class="muted" id="discount-cap">حد الخصم لهذا الفرع '+e(pct(maxBps()))+'</p><p id="discount-warning" role="alert" '+(calc.valid?'hidden':'')+'>اكتب نسبة صحيحة لا تتجاوز الحد المسموح.</p></div>'+
+ '<dl class="summary erp-sale-summary"><dt>الإجمالي قبل الخصم</dt><dd>'+e(calc.gross==null?'—':money(calc.gross))+'</dd><dt>الخصم</dt><dd id="sale-discount-value">'+e(calc.discount==null?'—':money(calc.discount))+'</dd><dt class="total">الصافي</dt><dd class="total" id="sale-net">'+e(calc.net==null?'—':money(calc.net))+'</dd></dl>'+
+ '<button class="btn lime erp-post-sale" type="button" data-act="post-invoice" '+(rows.length&&vehicle&&customer&&calc.net!=null?'':'disabled')+'>تسجيل فاتورة الاختبار</button></section></div>';
 }
 function collect(){
  const due=ctx.invoices.filter(r=>r.due>0);
@@ -145,7 +180,7 @@ async function post(action,input,success){
  const debug=JSON.stringify([branch,action,input]);
  if(!pending||pending.debug!==debug)pending={debug,key:crypto.randomUUID()};
  busy=true;render();
- try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;reports.clear();if(action==='invoice'){draft.clear();warehouseData=null;}if(Object.hasOwn(moveLabels,action)){warehouseData=null;moveDraft={kind:action};}message(success);await load(branch);}
+ try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;reports.clear();if(action==='invoice'){draft.clear();discountText='';warehouseData=null;}if(Object.hasOwn(moveLabels,action)){warehouseData=null;moveDraft={kind:action};}message(success);await load(branch);}
  catch(error){if(error.status>=400&&error.status<500)pending=null;guard(error);}
  finally{busy=false;render();}
 }
@@ -156,6 +191,7 @@ by('branch').onchange=async()=>{
  const next=by('branch').value;busy=true;by('branch').disabled=true;openingText='';openingReport=null;message('');render();
  try{await load(next);}catch(err){by('branch').value=branch;guard(err);}finally{busy=false;by('branch').disabled=false;render();}
 };
+scene.addEventListener('input',evt=>{if(evt.target.id==='sale-discount'){discountText=evt.target.value;updateInvoiceTotals();}});
 scene.addEventListener('change',evt=>{if(reports.change(evt.target))return;const {id,value}=evt.target;
  if(evt.target.form?.id==='warehouse-form'){moveDraft=Object.fromEntries(new FormData(evt.target.form));if(id==='kind'||id==='stock-van')delete moveDraft['stock-lot'];if(['kind','stock-van','stock-lot','stock-transfer'].includes(id)){delete moveDraft.boxes;render();}return;}
  if(id==='vehicle')vehicle=value;else if(id==='customer')customer=value;else if(id==='channel')channel=value;else if(id==='unit')unit=value;
@@ -165,15 +201,22 @@ scene.addEventListener('change',evt=>{if(reports.change(evt.target))return;const
 scene.addEventListener('click',evt=>{const b=evt.target.closest('[data-act]');if(!b||busy||!ctx)return;
  const {act,value}=b.dataset;
  if(act==='retry-warehouse'){warehouseIssue='';render();return;}
- if(act==='post-invoice'){void post('invoice',{vehicle,customer,channel,lines:[...draft.values()]},'اتسجلت فاتورة الاختبار واتخصمت الكمية من عهدة السيارة.');return;}
+ if(act==='post-invoice'){const totals=invoiceTotals();if(!totals.valid||!draft.size)return;void post('invoice',{vehicle,customer,channel,discountBps:totals.rate,lines:[...draft.values()]},'اتسجلت الفاتورة بالصافي واتخصمت الكمية من عهدة السيارة.');return;}
  const [product,u]=act==='add'?[value,unit]:value.split(':');
+ const selected=ctx.products.find(p=>p.id===product);
+ if(!selected)return;
+ if(act!=='minus'){const taken=[...draft.values()].filter(x=>x.product===product).reduce((t,x)=>t+x.quantity*(x.unit==='carton'?selected.boxes:1),0);if(taken+(u==='carton'?selected.boxes:1)>stock(product)){message('الكمية المطلوبة أكبر من المتاح في السيارة.');return;}}
  const key=product+':'+u,count=(draft.get(key)?.quantity||0)+(act==='minus'?-1:1);
  if(count>0)draft.set(key,{product,unit:u,quantity:Math.min(count,1000)});else draft.delete(key);
  render();
 });
 scene.addEventListener('submit',async evt=>{
  evt.preventDefault();if(busy||!ctx)return;const form=evt.target;if(['reports-filter','expense-form','account-form'].includes(form.id)){void reports.submit(form,ctx,evt.submitter);return;}const data=Object.fromEntries(new FormData(form));
- if(form.id==='collect-form'||form.id==='remit-form'){
+ if(form.id==='policy-form'){
+  const maxDiscountBps=bps(data.maxPercent);
+  if(maxDiscountBps===null){message('اكتب نسبة صحيحة من صفر إلى ١٠٠ وبمنزلتين عشريتين كحد أقصى.');return;}
+  void post('discount_policy',{maxDiscountBps},'اتحفظ حد الخصم للفرع المحدد.');
+ }else if(form.id==='collect-form'||form.id==='remit-form'){
   const amountCents=Math.round(Number(data.amount)*100);
   if(form.id==='collect-form')void post('collect',{invoice:data.invoice,amountCents},'اتسجل تحصيل العميل، ولسه منفصل عن خزنة الفرع.');
   else void post('remit',{rep:data.rep,amountCents},'اتسجل توريد المندوب لخزنة الفرع.');

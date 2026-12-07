@@ -2,12 +2,13 @@ import {BadRequest} from '../server/kitchen-store.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const date=/^\d{4}-\d{2}-\d{2}$/;
 const warehouseActions=new Set(['transfer_ship','transfer_receive','van_load','van_return']);
-const actions=new Set(['invoice','collect','remit','expense',...warehouseActions]);
+const actions=new Set(['invoice','collect','remit','expense','discount_policy',...warehouseActions]);
 const reportFns=Object.freeze({sales:'sales_report',stock:'stock_report',finance:'finance_report'});
 function invalid(){return new BadRequest(400,'بيانات حركة ERP غير صحيحة.');}
 function map(error){
  if(error instanceof BadRequest)return error;
  if(error.code==='42501')return new BadRequest(403,'الصلاحية غير متاحة في الفرع المحدد.');
+ if(error.constraint==='invoice_discount_limit')return new BadRequest(409,'نسبة الخصم أعلى من الحد المسموح للفرع. افتح إعدادات الفرع أو عدّل الخصم.');
  if(error.constraint==='expense_treasury_funds')return new BadRequest(409,'المصروف أكبر من النقد المسجّل في خزينة الفرع.');
  if(error.constraint==='transfer_remaining')return new BadRequest(409,'الكمية أكبر من المتبقي في إذن الصرف.');
  if(error.constraint==='transfer_source_id_reference_lot_id_key')return new BadRequest(409,'رقم الإذن مستخدم لنفس التشغيلة في المخزن المرسل.');
@@ -22,6 +23,7 @@ export async function erp(db,user,method,params,body){
   if(method==='POST'){
    if(!body||!uuid.test(body.branch)||!uuid.test(body.key)||!actions.has(body.action)||!body.input||typeof body.input!=='object'||Array.isArray(body.input))throw invalid();
    // Never use a login or role from the supplied JSON.
+   if(body.action==='discount_policy')return await db.transaction('erp',async({all})=>(await all('SELECT ledge_erp.set_discount_policy(?,?::uuid,?::uuid,?::jsonb) AS result',user.login,body.branch,body.key,JSON.stringify(body.input)))[0].result);
    if(body.action==='expense') return await db.transaction('erp',async({all})=>(await all('SELECT ledge_erp.post_expense(?,?::uuid,?::uuid,?::jsonb) AS result',user.login,body.branch,body.key,JSON.stringify(body.input)))[0].result);
    const fn=warehouseActions.has(body.action)?'post_warehouse':'post';
    return await db.transaction('erp',async({all})=>(await all('SELECT ledge_erp.'+fn+'(?,?::uuid,?::uuid,?,?::jsonb) AS result',user.login,body.branch,body.key,body.action,JSON.stringify(body.input)))[0].result);
@@ -34,7 +36,11 @@ export async function erp(db,user,method,params,body){
 
 export async function erpWorkspace(db,user,branch){
  if(branch!=null&&!uuid.test(branch))throw invalid();
- try{return await db.transaction('snapshot',async({all})=>(await all("SELECT ledge_erp.workspace(?,?::uuid)||jsonb_build_object('reportBranches',ledge_erp.report_options(?)) AS result",user.login,branch,user.login))[0].result);}
+ try{return await db.transaction('snapshot',async({all})=>{
+  const result=(await all("SELECT ledge_erp.workspace(?,?::uuid)||jsonb_build_object('reportBranches',ledge_erp.report_options(?)) AS result",user.login,branch,user.login))[0].result;
+  if(result.role==='manager'||result.role==='rep')Object.assign(result,(await all('SELECT ledge_erp.discount_policy(?,?::uuid) AS result',user.login,branch))[0].result);
+  return result;
+ });}
  catch(error){throw map(error);}
 }
 export async function openingReview(db,user,data){
