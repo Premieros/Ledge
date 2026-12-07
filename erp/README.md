@@ -1,0 +1,22 @@
+# Ledge ERP • Phase 1 (isolated)
+
+This adds an operational backend for the existing Ledge product, not a replacement UI. It has not been applied to the hosted Ledge or Premier databases. Start in a disposable PostgreSQL 17 project that already has the Ledge kitchen/account schema. Never run the synthetic fixture in an operational account.
+
+## Tested flow
+
+1. An authenticated representative sells the assigned vehicle's released inventory to a customer of that branch. The API takes a branch-scoped membership from the existing account identity; browser-provided actor IDs cannot confer permissions. The invoice uses the published branch/channel/unit price with an immutable line snapshot. Cartons convert to boxes for stock; a carton price is not derived from the box price. Stock allocation consumes the earliest eligible expiry first. The entire invoice rolls back if any line cannot be supplied.
+2. A cash collection credits a named invoice, reduces outstanding debt and represents money held by the responsible representative. It does not put money in the branch till.
+3. A different authorized cashier or manager records the representative's remittance. It increases recorded treasury inflows and reduces the cash held by the representative without posting another sale or collection.
+4. The branch report separates sales, collections and remittances for a selected period from current receivables. Stock transfers are not sales. Daily reporting uses Africa/Cairo.
+
+The API supports a stable operation UUID per action; a repeated matching request replays the stored result without a second posting. Reusing the key for different content is rejected. Branch operations serialize to prevent simultaneous oversell or duplicate financial posting. The database schema is private, tables use RLS, and the runtime role has no direct table access. Its permitted calls bind their actor to the existing server-side session. The two SQL functions accepting actor IDs must never be exposed through Supabase's public Data API.
+
+## Isolated integration, not a release
+
+The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a disposable instance, prepare the earlier Ledge migrations, then apply `erp/001_core.sql`; `worker/verify-erp.mjs` provisions only synthetic accounts and runs the sample flow using the normal login/HTTP routes. Do not enable the ERP route on the current Cloudflare deployment. GitHub Pages remains an Excel-based, browser-local preview.
+
+## Before real use
+
+- Wire the existing Ledge interface to authenticated, non-public ERP endpoints; add user provisioning and review by branch, outlet selection, onboarding and controlled opening balances. Excel imports should land in a reconciliation preview before any posting.
+- Add warehouse receiving, factory batch output, vehicle loading/return and transfer/receipt as separate stock documents before using live inventory. Test expiry quarantine, reconciliation and adjustment approvals.
+- Add invoice reversals, returns, non-cash settlement, treasury outflows and daily close; build the general ledger, reconciliation, reporting and backup/recovery. No tax invoices or statutory accounting are claimed by this pilot.

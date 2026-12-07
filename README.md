@@ -72,3 +72,7 @@ The shared HTTPS preview uses the Ledge visual shell from the static demo. Cashi
 ### Distribution inside the existing Ledge preview
 
 The worker home opens the original `/shared.html` workspace. Its manager overview shows branch sales, collections and current balances, and an independent transfers screen is available from the same navigation. Both are read-only views of data already available to the existing manager account. No functions, stored data, database schema, or role grants are modified by this screen update. The earlier experimental `/distribution/` remains at its direct URL but is no longer an alternate entry point in the workspace. No Premier credentials, data, or deployments are involved. This preview does not contain the uploaded branch workbook.
+
+### ERP pilot (isolated, not deployed)
+
+See [ERP phase 1](erp/README.md) for the branch-scoped distribution invoice, vehicle stock, cash receipt, treasury remittance and test/rollout limits. The public and hosted previews do not enable posting.

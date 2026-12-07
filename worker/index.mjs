@@ -3,6 +3,7 @@ import {createHash,timingSafeEqual} from 'node:crypto';
 import {createKitchenStore,BadRequest} from '../server/kitchen-store.mjs';
 import {workerDatabase} from './postgres.mjs';
 import {distribution} from './distribution.mjs';
+import {erp} from './erp.mjs';
 import {assets} from './generated-assets.mjs';
 
 const headers={
@@ -59,6 +60,10 @@ export default {
    }
    const session=sessionId(req), user=await store.actor(session);
    if(!user)bad(401,'Sign in first.');
+   if(path==='/api/erp'&&(method==='GET'||method==='POST')){
+    if(env.LEDGE_ERP_ENABLED!=='1')bad(404,'Not found.');
+    return response(200,await erp(db,user,method,url.searchParams,method==='POST'?await body(req):undefined));
+   }
    if(path==='/api/distribution'&&(method==='GET'||method==='POST'))return response(200,await distribution(db,user,method==='POST'?await body(req):undefined));
    if(method==='POST'&&path==='/api/sign-out'){await body(req);await store.endSession(session);return response(200,{ok:true},{'Set-Cookie':cookie('',0)});}
    if(method==='GET'&&path==='/api/board'){
