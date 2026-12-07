@@ -53,6 +53,8 @@ The register layout uses independently built UI patterns from the Adminium POS r
 This branch adapts Premier behavior to the Ledge restaurant model. It does not use Premier's data, authentication, or deployment. The first group covers an editable maximum discount (validated for both single and split checkout), an opt-in browser receipt dialog after successful payment, and a customer sales/refund history by Cairo date with invoice and receipt links. The history matches the exact saved customer name, keeps currencies separate, and does not infer credit balances or missing historical currencies.
 
 Remaining migration areas:
-- First: stable customers and suppliers, customer receivables and supplier payables with real account IDs, and detailed financial reports.
+- First: customer credit sales and collections, audited treasury posting, and detailed financial reports.
 - Next: server-backed sign-in, branch roles, shared register and kitchen, durable printing preferences, and inventory movements and stock counts with audit history.
 - Then: customer QR ordering, integrations, and further Premier operational features that apply to restaurants. Migrate against a separate Ledge backend; the public restaurant demo stays browser-local.
+
+The restaurant accounts screen creates distinct account codes even when names match. POS can link new sales to a selected customer; existing unlinked sales are never assigned by name. Purchases can link to a supplier independently of their name. Supplier invoice amounts are entered from the actual document after receiving the linked PO (one invoice per PO); stock receipt alone does not create a payable. Partial supplier payments and references are tracked against the invoice, by recorded currency, separately from the POS cash drawer. This is a browser-local subsidiary record, not a central accounting ledger. Customer credit sales/collections and back-office cash integration are still separate work.

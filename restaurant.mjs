@@ -97,6 +97,8 @@ export function moveTableTicket(db,from,to,now=Date.now()){
 export function mergeTableTickets(db,from,to,now=Date.now()){
  const ds=db.restaurant.drafts,source=ds[from],target=ds[to],table=db.restaurant.tables.find(t=>t.id===to);
  if(from===to||!source||!target||!table||!db.restaurant.tables.some(t=>t.id===from)||source.service!=='dine_in'||target.service!=='dine_in')throw Error('Choose two saved dine-in tickets to merge.');
+ const accounts=[source.customerId,target.customerId].filter(Boolean);
+ if(new Set(accounts).size>1||(accounts.length===1&&source.customer&&target.customer&&source.customer!==target.customer))throw Error('The tickets belong to different customer accounts.');
  if(source.discount!==target.discount)throw Error('Match the discounts on the two tickets before merging.');
  const cart={...target.cart},notes={...target.notes},lines={...target.lines};
  const guests=(source.party||0)+(target.party||0);
@@ -115,7 +117,7 @@ export function mergeTableTickets(db,from,to,now=Date.now()){
  }
  const arrivalIds=[...new Set([...(source.arrivalIds||[]),...(target.arrivalIds||[]),source.arrivalId,target.arrivalId].filter(Boolean))];
  const guestReferences=[...new Set([...(source.guestReferences||[]),...(target.guestReferences||[]),source.customer,target.customer].filter(Boolean))];
- const merged={...target,cart,notes,lines,party:guests,arrivalIds,guestReferences,customer:target.customer||source.customer,updatedAt:now};
+ const merged={...target,cart,notes,lines,party:guests,arrivalIds,guestReferences,customer:target.customer||source.customer,customerId:target.customerId||source.customerId||'',updatedAt:now};
  ds[to]=merged;delete ds[from];transferArrivals(db,arrivalIds,to);
  (db.restaurant.transfers??=[]).unshift({kind:'merge',from:source.table,to:target.table,at:now,lines:Object.keys(source.lines||{}).length});
  return structuredClone(merged);

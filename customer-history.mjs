@@ -1,14 +1,14 @@
 import {businessDay} from './daily.mjs';
 
 export function customerNames(orders){
- return [...new Set(orders.map(o=>o.customer).filter(name=>typeof name==='string'&&name.trim()&&name!=='Walk-in'))].sort((a,b)=>a.localeCompare(b));
+ return [...new Set(orders.filter(o=>!o.customerId).map(o=>o.customer).filter(name=>typeof name==='string'&&name.trim()&&name!=='Walk-in'))].sort((a,b)=>a.localeCompare(b));
 }
-export function customerHistory(orders,customer,from,through){
+export function customerHistory(orders,customer,from,through,accountId=''){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(from)||!/^\d{4}-\d{2}-\d{2}$/.test(through)||from>through)throw Error('Choose a valid date range.');
- if(!customer||customer==='Walk-in')return {rows:[],totals:[]};
+ if(!accountId&&(!customer||customer==='Walk-in'))return {rows:[],totals:[]};
  const rows=[],totals=new Map();
  for(const o of orders){
-  if(o.customer!==customer||!Number.isSafeInteger(o.total)||o.total<0)continue;
+  if((accountId?o.customerId!==accountId:!!o.customerId||o.customer!==customer)||!Number.isSafeInteger(o.total)||o.total<0)continue;
   for(const [kind,date] of [['Sale',o.date],['Refund',o.refundAt]]){
    if(!Number.isFinite(date)||date<=0)continue;
    const day=businessDay(date);if(day<from||day>through)continue;

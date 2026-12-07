@@ -1,3 +1,4 @@
+import {findParty} from './parties.mjs';
 export const day=86400000;
 const catalogue=[
  ['Forma lounge chair','Bouclé','Furniture',124000,52000,11,3,'🪑'],
@@ -40,15 +41,17 @@ export function validateDiscount(settings,n){
  if(!Number.isFinite(n)||n<0||n>discountLimit(settings)||Math.abs(n*100-Math.round(n*100))>1e-7)throw Error('Discount exceeds the allowed limit or is invalid.');
  return n;
 }
-export function sell(db,{cart,discount=0,customer='Walk-in',payment='Cash',channel='In store'},now=Date.now()){
+export function sell(db,{cart,discount=0,customer='Walk-in',customerId='',payment='Cash',channel='In store'},now=Date.now()){
  validateDiscount(db.settings,discount);
+ const party=customerId?findParty(db,'customer',customerId):null;
+ if(customerId&&!party)throw Error('Choose an existing customer account.');
  const lines=Object.entries(cart).map(([id,qty])=>{
   const p=db.products.find(x=>x.id===+id);
   if(!p||!Number.isInteger(qty)||qty<1||(db.settings.allowNegativeStock!==true&&qty>p.stock))throw Error('There is not enough stock for this ticket.');
   return {...p,qty};
  });
  if(!lines.length)throw Error('Add a product to the ticket first.');
- const o={id:Math.max(6721,...db.orders.map(x=>x.id))+1,date:now,currency:db.settings.currency,customer:customer.trim()||'Walk-in',channel,payment,discount,taxRate:db.settings.tax,status:channel==='Online'?'To ship':'Completed',lines,...totals(lines,discount,db.settings.tax)};
+ const o={id:Math.max(6721,...db.orders.map(x=>x.id))+1,date:now,currency:db.settings.currency,customer:party?.name||customer.trim()||'Walk-in',...(party?{customerId:party.id}:{}),channel,payment,discount,taxRate:db.settings.tax,status:channel==='Online'?'To ship':'Completed',lines,...totals(lines,discount,db.settings.tax)};
  lines.forEach(l=>db.products.find(x=>x.id===l.id).stock-=l.qty);db.orders.unshift(o);return o;
 }
 export function refund(db,id,now=Date.now()){
