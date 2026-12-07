@@ -2,6 +2,14 @@ import {mkdir,readFile,writeFile} from 'node:fs/promises';
 import {build} from 'esbuild';
 import {isBuiltin} from 'node:module';
 const files={
+ '/erp/':['erp/ui/index.html','text/html;charset=utf-8'],
+ '/erp/excel.mjs':['erp/ui/excel.mjs','text/javascript;charset=utf-8'],
+ '/erp/branch-batch.mjs':['erp/ui/branch-batch.mjs','text/javascript;charset=utf-8'],
+ '/erp/branch-xlsx.mjs':['erp/ui/branch-xlsx.mjs','text/javascript;charset=utf-8'],
+ '/erp/reports.mjs':['erp/ui/reports.mjs','text/javascript;charset=utf-8'],
+ '/erp/workspace.mjs':['erp/ui/workspace.mjs','text/javascript;charset=utf-8'],
+ '/erp/workspace.css':['erp/ui/workspace.css','text/css;charset=utf-8'],
+ '/erp/opening-template.csv':['erp/ui/opening-template.csv','text/csv;charset=utf-8'],
  '/distribution/':['distribution/index.html','text/html;charset=utf-8'],
  '/distribution/app.mjs':['distribution/app.mjs','text/javascript;charset=utf-8'],
  '/distribution/ops.mjs':['distribution/ops.mjs','text/javascript;charset=utf-8'],

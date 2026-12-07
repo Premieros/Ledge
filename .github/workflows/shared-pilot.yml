@@ -1,9 +1,9 @@
 name: Verify shared kitchen pilot
 on:
   push:
-    branches: [work/shared-kitchen-pilot]
+    branches: [work/shared-kitchen-pilot, work/ledge-erp-core]
   pull_request:
-    branches: [work/restaurant-ui]
+    branches: [work/restaurant-ui, work/shared-kitchen-pilot]
 permissions:
   contents: read
 jobs:
@@ -54,3 +54,20 @@ jobs:
           npm run build:worker
           LEDGE_WORKER_BUILD_MODE=node-test npm run build:worker
           node worker/verify-pilot.mjs
+      - name: Verify isolated ERP posting and permissions
+        env:
+          LEDGE_TEST_DATABASE_URL: postgresql://ledge_runtime:disposable-ci-ledger@127.0.0.1:5432/postgres
+          LEDGE_TEST_ADMIN_URL: postgresql://postgres:disposable-ci-only@127.0.0.1:5432/postgres
+          PGPASSWORD: disposable-ci-only
+        run: |
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/001_core.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/002_workspace.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/003_warehouse.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/004_transfers.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/005_reporting_access.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/005_sales_reports.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/006_stock_reports.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/007_finance.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/008_branch_discount.sql
+          psql -h 127.0.0.1 -U postgres -d postgres -v ON_ERROR_STOP=1 -f erp/009_opening_approval.sql
+          node worker/verify-erp.mjs
