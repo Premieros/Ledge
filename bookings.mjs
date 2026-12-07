@@ -1,3 +1,4 @@
+import {activeTables} from './floor-layout.mjs';
 import {businessDay,businessZone} from './daily.mjs';
 const clock=new Intl.DateTimeFormat('en-GB',{timeZone:businessZone,hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 const minutes=s=>{const [h,m]=s.split(':').map(Number);return h*60+m};
@@ -8,10 +9,10 @@ const nameVal=x=>{const v=String(x||'').trim();if(!v||v.length>60)throw Error('E
 const partyVal=x=>{if(!Number.isInteger(x)||x<1||x>30)throw Error('Enter a party size from 1 to 30.');return x};
 const nextId=(list,prefix)=>prefix+(Number(list.at(-1)?.id.slice(1)||0)+1);
 const conflict=(db,table,date,start,end,exclude)=>reservations(db).some(r=>r.id!==exclude&&r.table===table&&r.date===date&&r.status==='Booked'&&over(r,{start,end}));
-const readyTable=(db,t)=>t&&!db.restaurant.drafts[t.id]&&!t.reserved;
+const readyTable=(db,t)=>t&&t.archivedAt==null&&!db.restaurant.drafts[t.id]&&!t.reserved;
 
 export function bookTable(db,{name,party,table,date,time,duration},now=Date.now()){
- const guest=nameVal(name),covers=partyVal(party),t=db.restaurant.tables.find(x=>x.id===table);
+ const guest=nameVal(name),covers=partyVal(party),t=activeTables(db).find(x=>x.id===table);
  if(!t||covers>t.seats)throw Error('Choose a table with enough seats.');
  if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date+'T12:00Z'))||new Date(date+'T12:00Z').toISOString().slice(0,10)!==date||date<businessDay(now)||!/^([01]\d|2[0-3]):[0-5]\d$/.test(time))throw Error('Choose a current or future booking date and time.');
  const start=minutes(time),end=start+duration;
@@ -28,7 +29,7 @@ export function queueGuest(db,{name,party},now=Date.now()){
 }
 export function availableForQueue(db,party,now=Date.now()){
  const d=businessDay(now),m=minutes(clock.format(now));
- return db.restaurant.tables.filter(t=>t.seats>=party&&readyTable(db,t)&&!conflict(db,t.id,d,m,Math.min(1440,m+90)));
+ return activeTables(db).filter(t=>t.seats>=party&&readyTable(db,t)&&!conflict(db,t.id,d,m,Math.min(1440,m+90)));
 }
 export function arrivals(db){return {bookings:reservations(db),waiting:waitlist(db)};}
 export function seatGuest(db,id,table,now=Date.now()){

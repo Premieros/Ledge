@@ -1,5 +1,6 @@
+import {activeTables} from './floor-layout.mjs';
 import {closeArrivals,transferArrivals} from './bookings.mjs';
-import {seed,sell,totals} from './model.mjs';
+import {seed,sell,totals,validateDiscount} from './model.mjs';
 export const areas=['Main room','Terrace','Private room'];
 export const menuCategories=['Starters','Mains','Desserts','Drinks'];
 const menu=[
@@ -38,9 +39,10 @@ export function tableState(db,t){
  return 'Occupied';
 }
 export function holdTicket(db,ticket,key,send=false,now=Date.now()){
+ if(db.restaurant.tables.some(t=>t.id===key&&t.archivedAt!=null))throw Error('Restore this table before using it.');
  if(!Object.keys(ticket.cart).length)throw Error('Add a dish before holding or sending the ticket.');
  const id=key||'H'+(db.restaurant.sequence+1);
- const lines=structuredClone(db.restaurant.drafts[id]?.lines||{}), rooms=db.restaurant.tables;
+ const lines=structuredClone(db.restaurant.drafts[id]?.lines||{}), rooms=activeTables(db);
  const hasSeatedTable=rooms.some(t=>t.id===id);
  if(ticket.service==='dine_in'&&!hasSeatedTable)throw Error('Choose a table for dine-in first.');
  for(const line of Object.values(lines)){
@@ -70,12 +72,13 @@ export function advanceDish(db,key,token){
  l.state=next;return next;
 }
 export function ticketTotal(db,ticket){
+ validateDiscount(db.settings,ticket.discount??0);
  const lines=Object.entries(ticket.cart).map(([pid,qty])=>{
   const product=db.products.find(p=>p.id===+pid);
   if(!product||!Number.isInteger(qty)||qty<1||(db.settings.allowNegativeStock!==true&&qty>product.stock))throw Error('Check item availability before payment.');
   return {...product,qty};
  });
- return totals(lines,ticket.discount,db.settings.tax).total;
+ return totals(lines,ticket.discount??0,db.settings.tax).total;
 }
 export function equalShares(total,count){
  if(!Number.isSafeInteger(total)||total<1||!Number.isInteger(count)||count<2||count>12||count>total)throw Error('Choose 2–12 shares that can each be paid.');
@@ -83,7 +86,7 @@ export function equalShares(total,count){
  return Array.from({length:count},(_,i)=>base+(i===count-1?total-base*count:0));
 }
 export function moveTableTicket(db,from,to,now=Date.now()){
- const src=db.restaurant.tables.find(t=>t.id===from), dst=db.restaurant.tables.find(t=>t.id===to);
+ const src=activeTables(db).find(t=>t.id===from), dst=activeTables(db).find(t=>t.id===to);
  const draft=db.restaurant.drafts[from];
  if(!src||!dst||from===to||!draft||draft.service!=='dine_in')throw Error('Select another table for this saved dine-in ticket.');
  if(dst.reserved||db.restaurant.drafts[to])throw Error('Destination table is reserved or already has a ticket.');
@@ -94,8 +97,10 @@ export function moveTableTicket(db,from,to,now=Date.now()){
  return updated;
 }
 export function mergeTableTickets(db,from,to,now=Date.now()){
- const ds=db.restaurant.drafts,source=ds[from],target=ds[to],table=db.restaurant.tables.find(t=>t.id===to);
- if(from===to||!source||!target||!table||!db.restaurant.tables.some(t=>t.id===from)||source.service!=='dine_in'||target.service!=='dine_in')throw Error('Choose two saved dine-in tickets to merge.');
+ const ds=db.restaurant.drafts,source=ds[from],target=ds[to],table=activeTables(db).find(t=>t.id===to);
+ if(from===to||!source||!target||!table||!activeTables(db).some(t=>t.id===from)||source.service!=='dine_in'||target.service!=='dine_in')throw Error('Choose two saved dine-in tickets to merge.');
+ const accounts=[source.customerId,target.customerId].filter(Boolean);
+ if(new Set(accounts).size>1||(accounts.length===1&&source.customer&&target.customer&&source.customer!==target.customer))throw Error('The tickets belong to different customer accounts.');
  if(source.discount!==target.discount)throw Error('Match the discounts on the two tickets before merging.');
  const cart={...target.cart},notes={...target.notes},lines={...target.lines};
  const guests=(source.party||0)+(target.party||0);
@@ -114,14 +119,15 @@ export function mergeTableTickets(db,from,to,now=Date.now()){
  }
  const arrivalIds=[...new Set([...(source.arrivalIds||[]),...(target.arrivalIds||[]),source.arrivalId,target.arrivalId].filter(Boolean))];
  const guestReferences=[...new Set([...(source.guestReferences||[]),...(target.guestReferences||[]),source.customer,target.customer].filter(Boolean))];
- const merged={...target,cart,notes,lines,party:guests,arrivalIds,guestReferences,customer:target.customer||source.customer,updatedAt:now};
+ const merged={...target,cart,notes,lines,party:guests,arrivalIds,guestReferences,customer:target.customer||source.customer,customerId:target.customerId||source.customerId||'',updatedAt:now};
  ds[to]=merged;delete ds[from];transferArrivals(db,arrivalIds,to);
  (db.restaurant.transfers??=[]).unshift({kind:'merge',from:source.table,to:target.table,at:now,lines:Object.keys(source.lines||{}).length});
  return structuredClone(merged);
 }
 export function settleTicket(db,ticket,key,parts){
+ if(db.restaurant.tables.some(t=>t.id===key&&t.archivedAt!=null))throw Error('Restore this table before using it.');
  const saved=db.restaurant.drafts[key];
- if(ticket.service==='dine_in'&&(!key||!db.restaurant.tables.some(t=>t.id===key)))throw Error('Choose a table for dine-in first.');
+ if(ticket.service==='dine_in'&&(!key||!activeTables(db).some(t=>t.id===key)))throw Error('Choose a table for dine-in first.');
  const sent={};if(saved)for(const l of Object.values(saved.lines||{}))sent[l.pid]=(sent[l.pid]||0)+l.qty;
  if(Object.entries(sent).some(([id,qty])=>(ticket.cart[id]||0)<qty))throw Error('The kitchen ticket has changed. Reopen it before settling.');
  const expected=ticketTotal(db,ticket);

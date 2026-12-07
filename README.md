@@ -48,3 +48,15 @@ This browser-local app implements selected function flows from the references, n
 ### Register presentation and Cairo typography
 
 The register layout uses independently built UI patterns from the Adminium POS reference: quick favorites, catalog tile pinning, card/compact density, and a persistent order ticket. Live operation counts are sourced from current demo tickets and the active drawer, not from the historical sales period. Changes animate only where values actually change, and all motion honors reduced-motion preferences. The locally served Arabic and Latin subsets of [Cairo](https://fonts.google.com/specimen/Cairo) are distributed with their [SIL Open Font License](fonts/OFL-Cairo.txt).
+
+### Premier restaurant feature port
+This branch adapts Premier behavior to the Ledge restaurant model. It does not use Premier's data, authentication, or deployment. The first group covers an editable maximum discount (validated for both single and split checkout), an opt-in browser receipt dialog after successful payment, and a customer sales/refund history by Cairo date with invoice and receipt links. The history matches the exact saved customer name, keeps currencies separate, and does not infer credit balances or missing historical currencies.
+
+Remaining migration areas:
+- First: customer credit sales and collections, audited treasury posting, and detailed financial reports.
+- Next: server-backed sign-in, branch roles, shared register and kitchen, durable printing preferences, and inventory movements and stock counts with audit history.
+- Then: customer QR ordering, integrations, and further Premier operational features that apply to restaurants. Migrate against a separate Ledge backend; the public restaurant demo stays browser-local.
+
+The restaurant accounts screen creates distinct account codes even when names match. POS can link new sales to a selected customer; existing unlinked sales are never assigned by name. Purchases can link to a supplier independently of their name. Supplier invoice amounts are entered from the actual document after receiving the linked PO (one invoice per PO); stock receipt alone does not create a payable. Partial supplier payments and references are tracked against the invoice, by recorded currency, separately from the POS cash drawer. This is a browser-local subsidiary record, not a central accounting ledger. Customer credit sales/collections and back-office cash integration are still separate work.
+
+The Floor view supports an independent floor-plan photo per dining area. Open “Edit floor image and tables” to upload a JPG/PNG/WebP, add tables, drag markers or adjust their positions by keyboard. Images and positions are stored only in this browser. Archiving removes an empty table from the live floor and booking options without deleting its record or history; restore it from the same area's editor. Open tickets and active bookings prevent archiving.
