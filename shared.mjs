@@ -1,10 +1,12 @@
+import {createManagementScreens} from './shared-management.mjs';
 import {translateText as ar} from './locale.mjs';
 const by=id=>document.getElementById(id), form=by('dispatch');
+const management=createManagementScreens(async()=> (await api('/api/distribution')).body.state);
 const roles={manager:'مدير',register:'كاشير',kitchen:'مطبخ'};
 const stations={Kitchen:'المطبخ',Grill:'الشواية',Bar:'المشروبات'};
 const categories={Starters:'مقبلات',Mains:'أطباق رئيسية',Desserts:'حلويات',Drinks:'مشروبات'};
 const states={new:'جديد',preparing:'قيد التحضير',ready:'جاهز للتقديم',served:'تم التقديم'};
-const labels={overview:['نظرة عامة','تابع الطاولات والطلبات المفتوحة لحظة بلحظة.'],register:['شاشة البيع','اختار الأصناف والطاولة، وابعت الطلب للمطبخ.'],floor:['الصالة','حالة الطاولات من الطلبات المشتركة.'],kitchen:['المطبخ','تابع الأصناف حسب المحطة والحالة.'],audit:['سجل الإجراءات','تتبّع إرسال الطلبات وتحضيرها وتقديمها.']};
+const labels={overview:['نظرة عامة','تابع الطاولات والطلبات المفتوحة لحظة بلحظة.'],register:['شاشة البيع','اختار الأصناف والطاولة، وابعت الطلب للمطبخ.'],floor:['الصالة','حالة الطاولات من الطلبات المشتركة.'],kitchen:['المطبخ','تابع الأصناف حسب المحطة والحالة.'],warehouse:['تحويلات المخازن','الشحن والاستلام بالمخزون فقط، ولا يُحتسبان بيعًا.'],audit:['سجل الإجراءات','تتبّع إرسال الطلبات وتحضيرها وتقديمها.']};
 const options=(v,t)=>new Option(t,v);
 const el=(tag,txt,cls)=>{const e=document.createElement(tag);if(txt!=null)e.textContent=txt;if(cls)e.className=cls;return e;};
 const btn=(txt,action,cls='btn')=>{const b=el('button',txt,cls);b.type='button';b.onclick=action;return b;};
@@ -42,13 +44,21 @@ function navigate(){
  view=target;
  document.querySelectorAll('[data-view]').forEach(a=>{a.hidden=!allowed.includes(a.dataset.view);if(a.dataset.view===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  for(const id of Object.keys(labels))set(id==='audit'?'audit-view':id,id===view);
- by('headline').textContent=labels[view][0];by('eyebrow').textContent=view==='register'?'RESTAURANT POS':'LEDGE • OPERATIONS';by('subtitle').textContent=labels[view][1];
- document.title='Ledge | '+labels[view][0];
+ const managerSales=user.role==='manager'&&view==='overview', managerReport=managerSales||view==='warehouse';
+ const title=managerSales?'مبيعات الفروع':labels[view][0];
+ if(user.role==='manager')document.querySelector('[data-view="overview"] span:last-child').textContent='مبيعات الفروع';
+ else document.querySelector('[data-view="overview"] span:last-child').textContent='نظرة عامة';
+ document.querySelector('.shared-scope small').textContent=managerReport?'قراءة فقط · بيانات المعاينة الحالية':'تزامن حقيقي للطلبات. الدفع والمخزون خارج المعاينة.';
+ set('kpis',!managerReport);set('manager-overview',managerSales);set('restaurant-overview',!managerSales);
+ by('headline').textContent=title;by('eyebrow').textContent=view==='register'?'RESTAURANT POS':managerReport?'LEDGE • MANAGEMENT':'LEDGE • OPERATIONS';
+ by('subtitle').textContent=managerSales?'تابع مبيعات وتحصيل كل فرع. الأرقام المعروضة تجريبية.':labels[view][1];
+ document.title='Ledge | '+title;
+ if(managerReport)management.open(by(managerSales?'manager-overview':'warehouse'),view);
  render();if(view==='audit')void audit();
 }
 function account(u){
- generation++;user=u;snapshot=null;tag='';cart.clear();pendingMemory=null;busy.clear();view='';sending=false;
- set('login-pane',!u);set('factory-link',u?.role==='manager');for(const id of ['nav','workspace','logout','staff','live'])set(id,!!u);document.body.classList.toggle('signed-in',!!u);
+ generation++;management.reset();by('manager-overview').replaceChildren();by('warehouse').replaceChildren();user=u;snapshot=null;tag='';cart.clear();pendingMemory=null;busy.clear();view='';sending=false;
+ set('login-pane',!u);for(const id of ['nav','workspace','logout','staff','live'])set(id,!!u);document.body.classList.toggle('signed-in',!!u);
  if(!u)return;
  faves=read('ledge-favorites-'+u.login,[]);if(!Array.isArray(faves))faves=[];
  category='';by('search').value='';by('staff').textContent=u.label+' · '+roles[u.role];by('live').textContent='جاري الاتصال';navigate();
@@ -150,7 +160,7 @@ function kitchen(){
   if(!lines.length)column.append(el('p',snapshot?'مفيش أصناف في الحالة دي.':'جاري التحميل.','empty'));root.append(column);
  }
 }
-function render(){renderKpis();if(view==='overview')overview();if(view==='register'){updateTable();catalog();draft();}if(view==='floor')floor();if(view==='kitchen')kitchen();}
+function render(){renderKpis();if(view==='overview'&&user?.role!=='manager')overview();if(view==='register'){updateTable();catalog();draft();}if(view==='floor')floor();if(view==='kitchen')kitchen();}
 async function poll(force=false){
  if(polling){refresh ||= force;return polling;}
  const stamp=generation;

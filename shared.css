@@ -47,3 +47,11 @@
 .shared-design .kds-ticket{overflow-wrap:anywhere}
 .shared-design .compact-menu .product .pos-add{margin-inline-start:auto}
 .shared-design #notice:not(:empty){display:block;opacity:1;visibility:visible;max-width:min(94vw,540px);white-space:normal;pointer-events:none}
+.shared-report-controls{display:flex;gap:10px;align-items:end;flex-wrap:wrap;margin-bottom:12px}
+.shared-report-controls .form{display:grid;gap:3px;flex:1 1 130px;margin:0;min-width:0}
+.shared-report-controls select,.shared-report-controls input{width:100%;min-width:0}
+.shared-report-controls>.btn{white-space:nowrap}
+.shared-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:10px;margin-bottom:12px}
+.shared-metric{display:grid;gap:4px}.shared-metric strong{font-size:clamp(22px,3vw,30px);font-variant-numeric:tabular-nums}
+.shared-report-scroll{overflow:auto;max-width:100%}.shared-report-scroll table{width:100%;min-width:510px}
+.shared-report-scroll th,.shared-report-scroll td{padding:9px 10px;white-space:nowrap}

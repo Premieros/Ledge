@@ -35,7 +35,7 @@ export default {
   const url=new URL(req.url), path=url.pathname, method=req.method;
   let store,db;
   try{
-   if((method==='GET'||method==='HEAD')&&path==='/')return new Response(null,{status:302,headers:{...headers,Location:'/distribution/'}});
+   if((method==='GET'||method==='HEAD')&&path==='/')return new Response(null,{status:302,headers:{...headers,Location:'/shared.html'}});
    if((method==='GET'||method==='HEAD')&&Object.hasOwn(assets,path)){
     const [type,data,binary]=assets[path];
     return new Response(method==='HEAD'?null:binary?Buffer.from(data,'base64'):data,{headers:{...headers,'Content-Type':type}});

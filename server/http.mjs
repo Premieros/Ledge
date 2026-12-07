@@ -6,6 +6,8 @@ import { createStore, BadRequest } from './store.mjs';
 const root=new URL('../',import.meta.url);
 const staticFiles={
  '/shared.html':['shared.html','text/html;charset=utf-8'],
+ '/shared-management.mjs':['shared-management.mjs','text/javascript;charset=utf-8'],
+ '/distribution/ops.mjs':['distribution/ops.mjs','text/javascript;charset=utf-8'],
  '/shared.mjs':['shared.mjs','text/javascript;charset=utf-8'],
  '/shared.css':['shared.css','text/css;charset=utf-8'],
  '/styles.css':['styles.css','text/css;charset=utf-8'],

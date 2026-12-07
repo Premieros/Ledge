@@ -16,6 +16,7 @@
  <a class="navlink" href="#register" data-view="register"><span aria-hidden="true">▦</span><span>شاشة البيع</span></a>
  <a class="navlink" href="#floor" data-view="floor"><span aria-hidden="true">◫</span><span>الصالة</span></a>
  <a class="navlink" href="#kitchen" data-view="kitchen"><span aria-hidden="true">▤</span><span>المطبخ</span></a>
+ <a class="navlink" href="#warehouse" data-view="warehouse" hidden><span aria-hidden="true">↔</span><span>التحويلات</span></a>
  <a class="navlink" href="#audit" data-view="audit"><span aria-hidden="true">☷</span><span>السجل</span></a>
 </nav>
 <header>
@@ -23,7 +24,6 @@
  <span class="shop"><i class="dot"></i><b>تشغيل مشترك</b></span>
  <div class="head-actions">
   <span id="live" class="pill" hidden></span><span id="staff" class="muted" hidden></span>
-  <a class="btn" id="factory-link" href="/distribution/" hidden>المصنع والتوزيع</a>
   <button class="btn" id="theme" type="button" aria-label="تبديل المظهر">المظهر</button>
   <button class="btn" id="logout" type="button" hidden>خروج</button>
  </div>
@@ -44,8 +44,11 @@
   <div class="shared-title"><span id="eyebrow" class="shared-eyebrow"></span><h1 id="headline"></h1><p id="subtitle" class="muted"></p></div>
   <section id="kpis" class="register-kpis route-motion" aria-label="مؤشرات الطلبات"></section>
   <section id="overview" hidden>
+   <div id="manager-overview" hidden></div>
+   <div id="restaurant-overview">
    <div id="shortcuts" class="shared-shortcuts"></div>
    <section class="surface panelpad"><h2>الطلبات المفتوحة</h2><div id="open-tickets"></div></section>
+   </div>
   </section>
   <section id="register" class="twocol register-layout" hidden>
    <div class="register-catalog">
@@ -79,6 +82,7 @@
    <div class="surface tools"><label>المحطة <select id="station"><option value="">كل المحطات</option><option value="Kitchen">المطبخ</option><option value="Grill">الشواية</option><option value="Bar">المشروبات</option></select></label></div>
    <div id="board" class="kitchen-board"></div>
   </section>
+  <section id="warehouse" hidden></section>
   <section id="audit-view" class="surface panelpad" hidden><button id="read-audit" class="btn" type="button">تحديث السجل</button><div id="audit"></div></section>
  </section>
 </main>
