@@ -13,12 +13,12 @@ The API supports a stable operation UUID per action; a repeated matching request
 
 ## Isolated integration, not a release
 
-The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a disposable instance, prepare the earlier Ledge migrations, then apply `erp/001_core.sql`, `erp/002_workspace.sql`, and `erp/003_warehouse.sql` in order; `worker/verify-erp.mjs` provisions only synthetic accounts and runs the sample flow using the normal login/HTTP routes. Do not enable the ERP route on the current Cloudflare deployment. GitHub Pages remains an Excel-based, browser-local preview.
+The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a disposable instance, prepare the earlier Ledge migrations, then apply `erp/001_core.sql`, `erp/002_workspace.sql`, `erp/003_warehouse.sql`, and `erp/004_transfers.sql` in order; `worker/verify-erp.mjs` provisions only synthetic accounts and runs the sample flow using the normal login/HTTP routes. Do not enable the ERP route on the current Cloudflare deployment. GitHub Pages remains an Excel-based, browser-local preview.
 
 ## Before real use
 
 - Add production user provisioning and controlled opening balances. Excel imports should land in a reconciliation preview before any posting.
-- Add factory batch output and dispatch, interbranch transfers with receiving approval, full quarantine workflow, and stock adjustments with reconciliation before using live inventory.
+- Add factory batch output, shortage disposition, full quarantine workflow, and stock adjustments with reconciliation before using live inventory.
 - Add invoice reversals, returns, non-cash settlement, treasury outflows and daily close; build the general ledger, reconciliation, reporting and backup/recovery. No tax invoices or statutory accounting are claimed by this pilot.
 
 ## Local workspace and opening review
@@ -29,4 +29,8 @@ For opening **vehicle** stock, the manager can use `/erp/opening-template.csv`: 
 
 ## Warehouse and vehicle stock
 
-For the pilot, each branch has one warehouse. A branch manager can record a factory receipt against an **existing** lot with a dispatch reference; the same branch/reference/lot cannot be received twice. This records the branch receipt only, not a withdrawal from factory stock. Loading moves whole boxes in one transaction from warehouse stock to an assigned branch vehicle. A vehicle return moves boxes back to the warehouse, including expired or held lots for reconciliation; such lots cannot be loaded again or sold. Each movement has a per-lot audit record and never posts sales, debt or cash. The vehicle can sell loaded stock under the usual expiry rules. The screen lists current warehouse stock by lot and the last 30 movements. No operational workbook was imported.
+For the pilot, each branch has one warehouse. The previous direct, free-text receipt is superseded by the linked transfer below. Loading moves whole boxes in one transaction from warehouse stock to an assigned branch vehicle. A vehicle return moves boxes back to the warehouse, including expired or held lots for reconciliation; such lots cannot be loaded again or sold. Each movement has a per-lot audit record and never posts sales, debt or cash. The vehicle can sell loaded stock under the usual expiry rules. The screen lists current warehouse stock by lot and the last 30 movements. No operational workbook was imported.
+
+## Factory dispatch and branch transfers
+
+Each factory is provisioned as a `factory` branch with its own controlled warehouse balance. Dispatch deducts the source balance and creates an outstanding transfer to another warehouse. Only a manager of the destination can receive it. Partial receipts add only the physical count to the destination; the balance stays in transit until actually received, and excess or duplicate receipts cannot credit stock. There is no shortage write-off action yet. Receipt of a held or expired lot records the physical count, but loading and selling remain blocked. Transfers do not post sales, customer debt or cash. Existing public pages and production data are unchanged.

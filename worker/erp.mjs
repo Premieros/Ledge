@@ -1,13 +1,14 @@
 import {BadRequest} from '../server/kitchen-store.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const date=/^\d{4}-\d{2}-\d{2}$/;
-const warehouseActions=new Set(['factory_receive','van_load','van_return']);
+const warehouseActions=new Set(['transfer_ship','transfer_receive','van_load','van_return']);
 const actions=new Set(['invoice','collect','remit',...warehouseActions]);
 function invalid(){return new BadRequest(400,'بيانات حركة ERP غير صحيحة.');}
 function map(error){
  if(error instanceof BadRequest)return error;
  if(error.code==='42501')return new BadRequest(403,'الصلاحية غير متاحة في الفرع المحدد.');
- if(error.constraint==='warehouse_receipt_once')return new BadRequest(409,'التشغيلة دي اتسجل استلامها على إذن المصنع ده قبل كده.');
+ if(error.constraint==='transfer_remaining')return new BadRequest(409,'الكمية أكبر من المتبقي في إذن الصرف.');
+ if(error.constraint==='transfer_source_id_reference_lot_id_key')return new BadRequest(409,'رقم الإذن مستخدم لنفس التشغيلة في المخزن المرسل.');
  if(error.code==='23505')return new BadRequest(409,'مفتاح الحركة مستخدم لبيانات مختلفة.');
  if(error.code==='23514')return new BadRequest(409,'الكمية المتاحة أو المديونية أو عهدة النقد لا تسمح بالحركة.');
  if(/^22/.test(error.code||''))return invalid();
@@ -41,6 +42,6 @@ export async function openingReview(db,user,data){
 
 export async function erpWarehouse(db,user,branch){
  if(!uuid.test(branch))throw invalid();
- try{return await db.transaction('snapshot',async({all})=>(await all('SELECT ledge_erp.warehouse(?,?::uuid) AS result',user.login,branch))[0].result);}
+ try{return await db.transaction('snapshot',async({all})=>(await all('SELECT ledge_erp.warehouse(?,?::uuid)||ledge_erp.transfers(?,?::uuid) AS result',user.login,branch,user.login,branch))[0].result);}
  catch(error){throw map(error);}
 }

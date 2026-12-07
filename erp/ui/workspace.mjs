@@ -71,10 +71,11 @@ function treasury(){
  '<section class="surface panelpad"><form id="remit-form" class="erp-record">'+select('المندوب','rep',reps.map(r=>[r.login,r.label+' · '+money(r.held)]))+
  input('المبلغ بالجنيه','amount','number','min=".01" step=".01" max="1000000000"')+(reps.length?'<button class="btn lime" type="submit">تسجيل التوريد</button>':'<p class="empty">مافيش نقد مع المناديب في العرض.</p>')+'</form></section>';
 }
-const moveLabels={factory_receive:'استلام من المصنع',van_load:'تحميل سيارة',van_return:'رد من سيارة'};
+const moveLabels={transfer_ship:'صرف إلى مخزن آخر',transfer_receive:'استلام إذن صرف',van_load:'تحميل سيارة',van_return:'رد من سيارة'};
+const historyLabels={...moveLabels,factory_receive:'استلام سابق من المصنع'};
 let warehouseData=null,warehouseRequest=null,warehouseIssue='';
-let moveDraft={kind:'factory_receive'};
-function resetWarehouse(){warehouseData=null;warehouseRequest=null;warehouseIssue='';moveDraft={kind:'factory_receive'};}
+let moveDraft={kind:'transfer_ship'};
+function resetWarehouse(){warehouseData=null;warehouseRequest=null;warehouseIssue='';moveDraft={kind:'transfer_ship'};}
 async function getWarehouse(){
  const activeBranch=branch, key={};
  warehouseRequest=key;
@@ -84,28 +85,37 @@ async function getWarehouse(){
  finally{if(warehouseRequest===key){warehouseRequest=null;if(view==='warehouse')render();}}
 }
 function warehouse(){
- const header=title('مخزن الفرع','استلام المصنع، تحميل السيارات والرد للمخزن. الحركات دي لا تدخل في المبيعات.');
+ const header=title('مخزن الفرع','صرف واستلام بين مخزن المصنع والفروع، وتحميل السيارات وردّ الباقي. الحركات دي منفصلة عن المبيعات.');
  if(warehouseIssue)return header+'<section class="surface panelpad"><p>'+e(warehouseIssue)+'</p>'+button('أعد المحاولة','retry-warehouse')+'</section>';
  if(!warehouseData){if(!warehouseRequest) void getWarehouse();return header+'<p class="surface panelpad" role="status">بنحمّل رصيد المخزن…</p>';}
- const {lots,vehicles,vanStock,recent}=warehouseData,{kind}=moveDraft;
+ const {lots,vehicles,vanStock,recent,transfers,destinations}=warehouseData,{kind}=moveDraft;
  const van=moveDraft['stock-van']||vehicles[0]?.id||'';
  const available=lot=>kind==='van_return'?vanStock.find(s=>s.vehicle===van&&s.lot===lot.id)?.boxes??0:lot.boxes;
- const eligible=lots.filter(l=>kind==='factory_receive'||(kind==='van_load'&&l.loadable&&l.boxes>0)||(kind==='van_return'&&available(l)>0));
+ const eligible=lots.filter(l=>kind==='van_return'?available(l)>0:l.loadable&&l.boxes>0);
  const pick=eligible.find(l=>l.id===moveDraft['stock-lot'])||eligible[0];
- const isReceipt=kind==='factory_receive';
+ const isShip=kind==='transfer_ship',isReceipt=kind==='transfer_receive';
+ const incoming=transfers.filter(t=>t.incoming&&t.pending);
+ const receipt=incoming.find(t=>t.id===moveDraft['stock-transfer'])||incoming[0];
  const lotById=new Map(lots.map(l=>[l.id,l])),vehicleById=new Map(vehicles.map(v=>[v.id,v]));
+ const quantity=isReceipt?receipt?.remaining_boxes:available(pick||{});
+ const canPost=isReceipt?!!receipt:!!pick&&(isShip?destinations.length>0:!!van);
  return header+'<section class="surface panelpad"><form id="warehouse-form" class="erp-fields">'+
  select('الحركة','kind',Object.entries(moveLabels),kind)+
- (isReceipt?'<label class="form">رقم إذن المصنع<input name="reference" maxlength="80" required value="'+e(moveDraft.reference||'')+'"></label>':select('السيارة','stock-van',vehicles.map(v=>[v.id,v.label]),van))+
- select('الصنف والتشغيلة','stock-lot',eligible.map(l=>[l.id,l.name+' · '+l.code+' · '+l.expires+(isReceipt?'':' · متاح '+n(available(l)))]),pick?.id)+
- '<label class="form">الكمية بالعلبة<input name="boxes" type="number" min="1" step="1" max="'+(isReceipt?9999999:Math.min(9999999,available(pick||{})||0))+'" required value="'+e(moveDraft.boxes||'')+'"></label>'+
- (pick&&(isReceipt||van)?'<button class="btn lime" type="submit">تسجيل حركة الاختبار</button>':'<p class="empty">مافيش تشغيلات متاحة للحركة دي.</p>')+'</form></section>'+
+ (isReceipt?select('إذن الصرف الوارد','stock-transfer',incoming.map(t=>[t.id,t.reference+' · '+t.source+' · '+t.lot+' · متبقي '+n(t.remaining_boxes)]),receipt?.id)
+ :isShip?select('المخزن المستلم','destination',destinations.map(d=>[d.id,d.name]),moveDraft.destination)+
+ '<label class="form">رقم إذن الصرف<input name="reference" maxlength="80" required value="'+e(moveDraft.reference||'')+'"></label>'
+ :select('السيارة','stock-van',vehicles.map(v=>[v.id,v.label]),van))+
+ (isReceipt?'':select('الصنف والتشغيلة','stock-lot',eligible.map(l=>[l.id,l.name+' · '+l.code+' · '+l.expires+' · متاح '+n(available(l))]),pick?.id))+
+ '<label class="form">الكمية الفعلية بالعلبة<input name="boxes" type="number" min="1" step="1" max="'+Math.min(9999999,quantity||0)+'" required value="'+e(moveDraft.boxes||'')+'"></label>'+
+ (canPost?'<button class="btn lime" type="submit">تسجيل حركة الاختبار</button>':'<p class="empty">'+(isReceipt?'مافيش أذون واردة معلقة.':'مافيش مخزن أو تشغيلات متاحة للحركة دي.')+'</p>')+'</form></section>'+
+ '<section class="surface panelpad"><h2>أذون الصرف والاستلام</h2><p class="muted">لو الكمية المستلمة أقل، الباقي يفضل في الطريق ومش بيتضاف للرصيد.</p>'+
+ (transfers.length?table(['الإذن','المرسل','المستلم','التشغيلة','المصروف','المستلم','في الطريق','الحالة'],transfers.map(t=>[t.reference,t.source,t.target,t.lot,n(t.shipped_boxes),n(t.received_boxes),n(t.remaining_boxes),t.pending?(t.received_boxes?'استلام جزئي':'في الطريق'):'استُلم بالكامل'])):'<p class="empty">مافيش أذون مسجلة.</p>')+'</section>'+
  '<section class="surface panelpad"><h2>رصيد المخزن بالتشغيلة</h2>'+
  (lots.some(l=>l.boxes>0)?table(['الصنف','التشغيلة','الصلاحية','الرصيد بالعلبة','الحالة'],lots.filter(l=>l.boxes>0).map(l=>[l.name,l.code,l.expires,n(l.boxes),l.loadable?'متاح للتحميل':'غير متاح للتحميل'])):'<p class="empty">مفيش رصيد مسجل للمخزن.</p>')+'</section>'+
  '<section class="surface panelpad"><h2>عهدة السيارات بالتشغيلة</h2>'+
  (vanStock.length?table(['السيارة','الصنف','التشغيلة','العلب'],vanStock.map(s=>[vehicleById.get(s.vehicle)?.label,lotById.get(s.lot)?.name,lotById.get(s.lot)?.code,n(s.boxes)])):'<p class="empty">مفيش أرصدة مسجلة للسيارات.</p>')+'</section>'+
- '<section class="surface panelpad"><h2>آخر ٣٠ حركة</h2>'+
- (recent.length?table(['الحركة','التشغيلة','الإذن أو السيارة','العلب','وقت التسجيل'],recent.map(m=>[moveLabels[m.direction],m.code,m.reference||m.vehicle,n(m.boxes),new Date(m.recorded_at).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'})])):'<p class="empty">مفيش حركات مسجلة.</p>')+'</section>';
+ '<section class="surface panelpad"><h2>آخر ٣٠ حركة تحميل أو رد</h2>'+
+ (recent.length?table(['الحركة','التشغيلة','الإذن أو السيارة','العلب','وقت التسجيل'],recent.map(m=>[historyLabels[m.direction],m.code,m.reference||m.vehicle,n(m.boxes),new Date(m.recorded_at).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'})])):'<p class="empty">مفيش حركات مسجلة.</p>')+'</section>';
 }
 
 let openingText='', openingReport=null;
@@ -129,7 +139,7 @@ async function post(action,input,success){
  const debug=JSON.stringify([branch,action,input]);
  if(!pending||pending.debug!==debug)pending={debug,key:crypto.randomUUID()};
  busy=true;render();
- try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;if(action==='invoice')draft.clear();if(Object.hasOwn(moveLabels,action)){warehouseData=null;moveDraft={kind:action};}message(success);await load(branch);}
+ try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;if(action==='invoice'){draft.clear();warehouseData=null;}if(Object.hasOwn(moveLabels,action)){warehouseData=null;moveDraft={kind:action};}message(success);await load(branch);}
  catch(error){if(error.status>=400&&error.status<500)pending=null;guard(error);}
  finally{busy=false;render();}
 }
@@ -141,7 +151,7 @@ by('branch').onchange=async()=>{
  try{await load(next);}catch(err){by('branch').value=branch;guard(err);}finally{busy=false;by('branch').disabled=false;render();}
 };
 scene.addEventListener('change',evt=>{const {id,value}=evt.target;
- if(evt.target.form?.id==='warehouse-form'){moveDraft=Object.fromEntries(new FormData(evt.target.form));if(id==='kind'||id==='stock-van'){delete moveDraft['stock-lot'];delete moveDraft.boxes;}if(id==='kind'||id==='stock-van'||id==='stock-lot')render();return;}
+ if(evt.target.form?.id==='warehouse-form'){moveDraft=Object.fromEntries(new FormData(evt.target.form));if(id==='kind'||id==='stock-van')delete moveDraft['stock-lot'];if(['kind','stock-van','stock-lot','stock-transfer'].includes(id)){delete moveDraft.boxes;render();}return;}
  if(id==='vehicle')vehicle=value;else if(id==='customer')customer=value;else if(id==='channel')channel=value;else if(id==='unit')unit=value;
  else if(id==='open-file'){const f=evt.target.files[0];if(f?.size>20000){message('الملف أكبر من الحد المسموح.');return;}if(f)void f.text().then(text=>{openingText=text;by('open-text').value=text;}).catch(guard);return;}
  else return;render();
@@ -163,7 +173,8 @@ scene.addEventListener('submit',async evt=>{
   else void post('remit',{rep:data.rep,amountCents},'اتسجل توريد المندوب لخزنة الفرع.');
  }else if(form.id==='warehouse-form'){
   moveDraft=data;
-  const input={lot:data['stock-lot'],boxes:Number(data.boxes),...(data.kind==='factory_receive'?{reference:data.reference}:{vehicle:data['stock-van']})};
+  const boxes=Number(data.boxes),lot=data['stock-lot'];
+  const input=data.kind==='transfer_receive'?{transfer:data['stock-transfer'],boxes}:data.kind==='transfer_ship'?{lot,boxes,destination:data.destination,reference:data.reference}:{lot,boxes,vehicle:data['stock-van']};
   void post(data.kind,input,'اتسجلت حركة المخزن في بيئة الاختبار.');
  }else if(form.id==='opening-form'){
   openingText=data.rows;openingReport=null;
@@ -172,5 +183,5 @@ scene.addEventListener('submit',async evt=>{
   catch(err){guard(err);}finally{busy=false;render();}
  }
 });
-window.addEventListener('hashchange',()=>{message('');render();});
+window.addEventListener('hashchange',()=>{message('');if(location.hash==='#warehouse'){warehouseData=null;warehouseIssue='';}render();});
 void load('').catch(err=>{if(err.status===401)auth(false);else guard(err);});
