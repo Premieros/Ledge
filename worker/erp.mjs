@@ -1,11 +1,13 @@
 import {BadRequest} from '../server/kitchen-store.mjs';
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const date=/^\d{4}-\d{2}-\d{2}$/;
-const actions=new Set(['invoice','collect','remit']);
+const warehouseActions=new Set(['factory_receive','van_load','van_return']);
+const actions=new Set(['invoice','collect','remit',...warehouseActions]);
 function invalid(){return new BadRequest(400,'بيانات حركة ERP غير صحيحة.');}
 function map(error){
  if(error instanceof BadRequest)return error;
  if(error.code==='42501')return new BadRequest(403,'الصلاحية غير متاحة في الفرع المحدد.');
+ if(error.constraint==='warehouse_receipt_once')return new BadRequest(409,'التشغيلة دي اتسجل استلامها على إذن المصنع ده قبل كده.');
  if(error.code==='23505')return new BadRequest(409,'مفتاح الحركة مستخدم لبيانات مختلفة.');
  if(error.code==='23514')return new BadRequest(409,'الكمية المتاحة أو المديونية أو عهدة النقد لا تسمح بالحركة.');
  if(/^22/.test(error.code||''))return invalid();
@@ -17,7 +19,8 @@ export async function erp(db,user,method,params,body){
   if(method==='POST'){
    if(!body||!uuid.test(body.branch)||!uuid.test(body.key)||!actions.has(body.action)||!body.input||typeof body.input!=='object'||Array.isArray(body.input))throw invalid();
    // Never use a login or role from the supplied JSON.
-   return await db.transaction('erp',async({all})=>(await all('SELECT ledge_erp.post(?,?::uuid,?::uuid,?,?::jsonb) AS result',user.login,body.branch,body.key,body.action,JSON.stringify(body.input)))[0].result);
+   const fn=warehouseActions.has(body.action)?'post_warehouse':'post';
+   return await db.transaction('erp',async({all})=>(await all('SELECT ledge_erp.'+fn+'(?,?::uuid,?::uuid,?,?::jsonb) AS result',user.login,body.branch,body.key,body.action,JSON.stringify(body.input)))[0].result);
   }
   const branch=params.get('branch'),from=params.get('from'),through=params.get('through');
   if(!uuid.test(branch)||!date.test(from)||!date.test(through))throw invalid();
@@ -33,5 +36,11 @@ export async function erpWorkspace(db,user,branch){
 export async function openingReview(db,user,data){
  if(!data||!uuid.test(data.branch)||!Array.isArray(data.rows)||data.rows.length<1||data.rows.length>100)throw invalid();
  try{return await db.transaction('snapshot',async({all})=>(await all('SELECT ledge_erp.review_opening(?,?::uuid,?::jsonb) AS result',user.login,data.branch,JSON.stringify(data.rows)))[0].result);}
+ catch(error){throw map(error);}
+}
+
+export async function erpWarehouse(db,user,branch){
+ if(!uuid.test(branch))throw invalid();
+ try{return await db.transaction('snapshot',async({all})=>(await all('SELECT ledge_erp.warehouse(?,?::uuid) AS result',user.login,branch))[0].result);}
  catch(error){throw map(error);}
 }

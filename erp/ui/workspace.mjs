@@ -10,7 +10,7 @@ const title=(header,sub)=>'<div class="erp-top"><h1>'+e(header)+'</h1><p class="
 const table=(columns,rows)=>'<div class="erp-table"><table><thead><tr>'+columns.map(c=>'<th scope="col">'+e(c)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(row=>'<tr>'+row.map(value=>'<td>'+e(value)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 let ctx=null,branch='',view='',channel='wholesale',unit='carton',vehicle='',customer='',busy=false, pending=null;
 const draft=new Map();
-const tabs={sales:'بيع التوزيع',collect:'تحصيل العميل',treasury:'توريد الخزنة',opening:'معاينة أرصدة البداية'};
+const tabs={sales:'بيع التوزيع',collect:'تحصيل العميل',treasury:'توريد الخزنة',warehouse:'مخزن الفرع',opening:'معاينة أرصدة البداية'};
 const message=x=>{by('feedback').textContent=x||'';};
 async function api(path,data){
  const r=await fetch(path,{method:data===undefined?'GET':'POST',credentials:'same-origin',cache:'no-store',headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data),signal:AbortSignal.timeout(15000)});
@@ -22,13 +22,13 @@ function auth(open){
  document.body.classList.toggle('erp-signed',open);
  for(const id of ['nav','logout','work','branch-field'])by(id).hidden=!open;
  by('login-pane').hidden=open;
- if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;}
+ if(!open){scene.replaceChildren();by('branch').replaceChildren();ctx=null;branch='';draft.clear();pending=null;resetWarehouse();}
 }
 async function load(id){
  const first=await api('/api/erp/workspace'+(id?'?branch='+encodeURIComponent(id):''));
  if(!first.branches.length){ctx=null;auth(true);scene.innerHTML=title('لا يوجد فرع مسند','المدير لازم يربط حسابك بفرع قبل التشغيل.');return;}
  if(!id) return load(first.branches[0].id);
- if(id!==branch){draft.clear();pending=null;vehicle='';customer='';}
+ if(id!==branch){draft.clear();pending=null;vehicle='';customer='';resetWarehouse();}
  ctx=first;branch=id;auth(true);by('branch').innerHTML=opt(ctx.branches.map(b=>[b.id,b.name]),branch);render();
 }
 const choices=()=>ctx.role==='manager'?Object.keys(tabs):ctx.role==='rep'?['sales','collect']:['treasury'];
@@ -39,7 +39,7 @@ function render(){
  const requested=location.hash.slice(1), routes=choices();
  view=routes.includes(requested)?requested:routes[0];if(requested!==view)history.replaceState(null,'','#'+view);
  document.querySelectorAll('#nav a.navlink').forEach(a=>{const tab=a.hash.slice(1);a.hidden=!routes.includes(tab);if(tab===view)a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- scene.innerHTML=({sales,collect,treasury,opening}[view])();
+ scene.innerHTML=({sales,collect,treasury,warehouse,opening}[view])();
  scene.querySelectorAll('button,select').forEach(x=>{if(busy)x.disabled=true;});
 }
 function sales(){
@@ -71,6 +71,43 @@ function treasury(){
  '<section class="surface panelpad"><form id="remit-form" class="erp-record">'+select('المندوب','rep',reps.map(r=>[r.login,r.label+' · '+money(r.held)]))+
  input('المبلغ بالجنيه','amount','number','min=".01" step=".01" max="1000000000"')+(reps.length?'<button class="btn lime" type="submit">تسجيل التوريد</button>':'<p class="empty">مافيش نقد مع المناديب في العرض.</p>')+'</form></section>';
 }
+const moveLabels={factory_receive:'استلام من المصنع',van_load:'تحميل سيارة',van_return:'رد من سيارة'};
+let warehouseData=null,warehouseRequest=null,warehouseIssue='';
+let moveDraft={kind:'factory_receive'};
+function resetWarehouse(){warehouseData=null;warehouseRequest=null;warehouseIssue='';moveDraft={kind:'factory_receive'};}
+async function getWarehouse(){
+ const activeBranch=branch, key={};
+ warehouseRequest=key;
+ try{const data=await api('/api/erp/warehouse?branch='+encodeURIComponent(activeBranch));
+  if(warehouseRequest===key&&branch===activeBranch)warehouseData=data;
+ }catch(error){if(warehouseRequest===key&&branch===activeBranch){warehouseIssue=error.message;guard(error);}}
+ finally{if(warehouseRequest===key){warehouseRequest=null;if(view==='warehouse')render();}}
+}
+function warehouse(){
+ const header=title('مخزن الفرع','استلام المصنع، تحميل السيارات والرد للمخزن. الحركات دي لا تدخل في المبيعات.');
+ if(warehouseIssue)return header+'<section class="surface panelpad"><p>'+e(warehouseIssue)+'</p>'+button('أعد المحاولة','retry-warehouse')+'</section>';
+ if(!warehouseData){if(!warehouseRequest) void getWarehouse();return header+'<p class="surface panelpad" role="status">بنحمّل رصيد المخزن…</p>';}
+ const {lots,vehicles,vanStock,recent}=warehouseData,{kind}=moveDraft;
+ const van=moveDraft['stock-van']||vehicles[0]?.id||'';
+ const available=lot=>kind==='van_return'?vanStock.find(s=>s.vehicle===van&&s.lot===lot.id)?.boxes??0:lot.boxes;
+ const eligible=lots.filter(l=>kind==='factory_receive'||(kind==='van_load'&&l.loadable&&l.boxes>0)||(kind==='van_return'&&available(l)>0));
+ const pick=eligible.find(l=>l.id===moveDraft['stock-lot'])||eligible[0];
+ const isReceipt=kind==='factory_receive';
+ const lotById=new Map(lots.map(l=>[l.id,l])),vehicleById=new Map(vehicles.map(v=>[v.id,v]));
+ return header+'<section class="surface panelpad"><form id="warehouse-form" class="erp-fields">'+
+ select('الحركة','kind',Object.entries(moveLabels),kind)+
+ (isReceipt?'<label class="form">رقم إذن المصنع<input name="reference" maxlength="80" required value="'+e(moveDraft.reference||'')+'"></label>':select('السيارة','stock-van',vehicles.map(v=>[v.id,v.label]),van))+
+ select('الصنف والتشغيلة','stock-lot',eligible.map(l=>[l.id,l.name+' · '+l.code+' · '+l.expires+(isReceipt?'':' · متاح '+n(available(l)))]),pick?.id)+
+ '<label class="form">الكمية بالعلبة<input name="boxes" type="number" min="1" step="1" max="'+(isReceipt?9999999:Math.min(9999999,available(pick||{})||0))+'" required value="'+e(moveDraft.boxes||'')+'"></label>'+
+ (pick&&(isReceipt||van)?'<button class="btn lime" type="submit">تسجيل حركة الاختبار</button>':'<p class="empty">مافيش تشغيلات متاحة للحركة دي.</p>')+'</form></section>'+
+ '<section class="surface panelpad"><h2>رصيد المخزن بالتشغيلة</h2>'+
+ (lots.some(l=>l.boxes>0)?table(['الصنف','التشغيلة','الصلاحية','الرصيد بالعلبة','الحالة'],lots.filter(l=>l.boxes>0).map(l=>[l.name,l.code,l.expires,n(l.boxes),l.loadable?'متاح للتحميل':'غير متاح للتحميل'])):'<p class="empty">مفيش رصيد مسجل للمخزن.</p>')+'</section>'+
+ '<section class="surface panelpad"><h2>عهدة السيارات بالتشغيلة</h2>'+
+ (vanStock.length?table(['السيارة','الصنف','التشغيلة','العلب'],vanStock.map(s=>[vehicleById.get(s.vehicle)?.label,lotById.get(s.lot)?.name,lotById.get(s.lot)?.code,n(s.boxes)])):'<p class="empty">مفيش أرصدة مسجلة للسيارات.</p>')+'</section>'+
+ '<section class="surface panelpad"><h2>آخر ٣٠ حركة</h2>'+
+ (recent.length?table(['الحركة','التشغيلة','الإذن أو السيارة','العلب','وقت التسجيل'],recent.map(m=>[moveLabels[m.direction],m.code,m.reference||m.vehicle,n(m.boxes),new Date(m.recorded_at).toLocaleString('ar-EG',{timeZone:'Africa/Cairo'})])):'<p class="empty">مفيش حركات مسجلة.</p>')+'</section>';
+}
+
 let openingText='', openingReport=null;
 const reason={row:'صف غير صالح',vehicle:'السيارة مش معرفة في الفرع',sku:'الصنف مش معروف',boxes:'عدد العلب غير صالح',expiry:'تاريخ الصلاحية ناقص أو غير صالح',expired:'التشغيلة منتهية',lot:'رقم التشغيلة غير صالح',lot_conflict:'التشغيلة لا تطابق الصنف أو الصلاحية أو مش مفرج عنها',existing_stock:'للتشغيلة رصيد موجود في السيارة',duplicate:'التشغيلة مكررة لنفس السيارة'};
 function opening(){
@@ -92,7 +129,7 @@ async function post(action,input,success){
  const debug=JSON.stringify([branch,action,input]);
  if(!pending||pending.debug!==debug)pending={debug,key:crypto.randomUUID()};
  busy=true;render();
- try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;if(action==='invoice')draft.clear();message(success);await load(branch);}
+ try{await api('/api/erp',{branch,action,input,key:pending.key});pending=null;if(action==='invoice')draft.clear();if(Object.hasOwn(moveLabels,action)){warehouseData=null;moveDraft={kind:action};}message(success);await load(branch);}
  catch(error){if(error.status>=400&&error.status<500)pending=null;guard(error);}
  finally{busy=false;render();}
 }
@@ -104,12 +141,14 @@ by('branch').onchange=async()=>{
  try{await load(next);}catch(err){by('branch').value=branch;guard(err);}finally{busy=false;by('branch').disabled=false;render();}
 };
 scene.addEventListener('change',evt=>{const {id,value}=evt.target;
+ if(evt.target.form?.id==='warehouse-form'){moveDraft=Object.fromEntries(new FormData(evt.target.form));if(id==='kind'||id==='stock-van'){delete moveDraft['stock-lot'];delete moveDraft.boxes;}if(id==='kind'||id==='stock-van'||id==='stock-lot')render();return;}
  if(id==='vehicle')vehicle=value;else if(id==='customer')customer=value;else if(id==='channel')channel=value;else if(id==='unit')unit=value;
  else if(id==='open-file'){const f=evt.target.files[0];if(f?.size>20000){message('الملف أكبر من الحد المسموح.');return;}if(f)void f.text().then(text=>{openingText=text;by('open-text').value=text;}).catch(guard);return;}
  else return;render();
 });
 scene.addEventListener('click',evt=>{const b=evt.target.closest('[data-act]');if(!b||busy||!ctx)return;
  const {act,value}=b.dataset;
+ if(act==='retry-warehouse'){warehouseIssue='';render();return;}
  if(act==='post-invoice'){void post('invoice',{vehicle,customer,channel,lines:[...draft.values()]},'اتسجلت فاتورة الاختبار واتخصمت الكمية من عهدة السيارة.');return;}
  const [product,u]=act==='add'?[value,unit]:value.split(':');
  const key=product+':'+u,count=(draft.get(key)?.quantity||0)+(act==='minus'?-1:1);
@@ -122,6 +161,10 @@ scene.addEventListener('submit',async evt=>{
   const amountCents=Math.round(Number(data.amount)*100);
   if(form.id==='collect-form')void post('collect',{invoice:data.invoice,amountCents},'اتسجل تحصيل العميل، ولسه منفصل عن خزنة الفرع.');
   else void post('remit',{rep:data.rep,amountCents},'اتسجل توريد المندوب لخزنة الفرع.');
+ }else if(form.id==='warehouse-form'){
+  moveDraft=data;
+  const input={lot:data['stock-lot'],boxes:Number(data.boxes),...(data.kind==='factory_receive'?{reference:data.reference}:{vehicle:data['stock-van']})};
+  void post(data.kind,input,'اتسجلت حركة المخزن في بيئة الاختبار.');
  }else if(form.id==='opening-form'){
   openingText=data.rows;openingReport=null;
   busy=true;render();

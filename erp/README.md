@@ -9,16 +9,16 @@ This adds an operational backend for the existing Ledge product, not a replaceme
 3. A different authorized cashier or manager records the representative's remittance. It increases recorded treasury inflows and reduces the cash held by the representative without posting another sale or collection.
 4. The branch report separates sales, collections and remittances for a selected period from current receivables. Stock transfers are not sales. Daily reporting uses Africa/Cairo.
 
-The API supports a stable operation UUID per action; a repeated matching request replays the stored result without a second posting. Reusing the key for different content is rejected. Branch operations serialize to prevent simultaneous oversell or duplicate financial posting. The database schema is private, tables use RLS, and the runtime role has no direct table access. Its permitted calls bind their actor to the existing server-side session. The two SQL functions accepting actor IDs must never be exposed through Supabase's public Data API.
+The API supports a stable operation UUID per action; a repeated matching request replays the stored result without a second posting. Reusing the key for different content is rejected. Branch operations serialize to prevent simultaneous oversell or duplicate financial posting. The database schema is private, tables use RLS, and the runtime role has no direct table access. Its permitted calls bind their actor to the existing server-side session. SQL functions accepting actor IDs must never be exposed through Supabase's public Data API.
 
 ## Isolated integration, not a release
 
-The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a disposable instance, prepare the earlier Ledge migrations, then apply `erp/001_core.sql`; `worker/verify-erp.mjs` provisions only synthetic accounts and runs the sample flow using the normal login/HTTP routes. Do not enable the ERP route on the current Cloudflare deployment. GitHub Pages remains an Excel-based, browser-local preview.
+The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a disposable instance, prepare the earlier Ledge migrations, then apply `erp/001_core.sql`, `erp/002_workspace.sql`, and `erp/003_warehouse.sql` in order; `worker/verify-erp.mjs` provisions only synthetic accounts and runs the sample flow using the normal login/HTTP routes. Do not enable the ERP route on the current Cloudflare deployment. GitHub Pages remains an Excel-based, browser-local preview.
 
 ## Before real use
 
-- Wire the existing Ledge interface to authenticated, non-public ERP endpoints; add user provisioning and review by branch, outlet selection, onboarding and controlled opening balances. Excel imports should land in a reconciliation preview before any posting.
-- Add warehouse receiving, factory batch output, vehicle loading/return and transfer/receipt as separate stock documents before using live inventory. Test expiry quarantine, reconciliation and adjustment approvals.
+- Add production user provisioning and controlled opening balances. Excel imports should land in a reconciliation preview before any posting.
+- Add factory batch output and dispatch, interbranch transfers with receiving approval, full quarantine workflow, and stock adjustments with reconciliation before using live inventory.
 - Add invoice reversals, returns, non-cash settlement, treasury outflows and daily close; build the general ledger, reconciliation, reporting and backup/recovery. No tax invoices or statutory accounting are claimed by this pilot.
 
 ## Local workspace and opening review
@@ -26,3 +26,7 @@ The preview worker keeps the ERP route off unless `LEDGE_ERP_ENABLED=1`. In a di
 Apply `erp/002_workspace.sql` **after** `001_core.sql` in the disposable database. With the existing Ledge accounts and the dedicated ERP flag enabled, open `/erp/` on the isolated Worker. The sales screen uses the existing Ledge product-card and ticket styles, reads the authorized branch/vehicle catalog, and posts through the same authenticated server that handles collections and remittances. The public GitHub Pages build remains unchanged and does not gain a public write endpoint.
 
 For opening **vehicle** stock, the manager can use `/erp/opening-template.csv`: exact existing vehicle label, SKU, lot code, expiry (ISO date) and physical quantity in boxes. Upload a plain UTF-8 CSV, or paste the same five columns as TSV. The preview checks branch ownership, product, lot identity, expiry, duplicates and existing stock. It writes nothing. Warehouse opening stock, approvals and the actual opening posting are not implemented in this step. The uploaded branch Excel worksheets give useful book and physical totals but not a reliable per-vehicle lot-and-expiry opening file; never invent lot fields or load that data into this test.
+
+## Warehouse and vehicle stock
+
+For the pilot, each branch has one warehouse. A branch manager can record a factory receipt against an **existing** lot with a dispatch reference; the same branch/reference/lot cannot be received twice. This records the branch receipt only, not a withdrawal from factory stock. Loading moves whole boxes in one transaction from warehouse stock to an assigned branch vehicle. A vehicle return moves boxes back to the warehouse, including expired or held lots for reconciliation; such lots cannot be loaded again or sold. Each movement has a per-lot audit record and never posts sales, debt or cash. The vehicle can sell loaded stock under the usual expiry rules. The screen lists current warehouse stock by lot and the last 30 movements. No operational workbook was imported.
