@@ -379,7 +379,7 @@ def verify_credit_admin(browser,url,seed,tmp,engine):
 
 def verify_legacy_workbook(browser,url,seed,tmp):
     page=browser.new_page();page.goto(url)
-    legacy=deepcopy(seed);legacy.pop('administration',None)
+    legacy=deepcopy(seed);legacy.pop('administration',None);legacy['schema']=1
     raw=page.evaluate("""async state=>{
       const e=await import('/excel.mjs'),asOf='2026-12-23',from='0001-01-01';
       const sheets=e.reportSheets(state,asOf,from,{legacy:true});
@@ -398,8 +398,31 @@ def verify_legacy_workbook(browser,url,seed,tmp):
     page.locator('dialog [data-action=confirm-restore]').click()
     expect(page.locator('dialog')).not_to_be_visible()
     restored=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
-    assert {k:v for k,v in restored.items() if k!='revision'}=={k:v for k,v in legacy.items() if k!='revision'}
+    assert {k:v for k,v in restored.items() if k!='revision'}=={k:v for k,v in {**legacy,'schema':2}.items() if k!='revision'}
     page.close();print('Legacy Excel v1 import preserved all historical records')
+
+
+def verify_same_origin_upgrade(browser,url,seed,engine):
+    context=browser.new_context()
+    old=context.new_page();old.goto(url)
+    legacy=deepcopy(seed);legacy['schema']=1
+    old.evaluate("seed=>localStorage.setItem('ledge-customer-accounts-v1',JSON.stringify(seed))",legacy)
+    # Exact prior e0e09657 contract: same origin, same Web Lock, re-read before write,
+    # and reject every state whose schema is not 1. Keep this tab alive across upgrade.
+    old.evaluate("""()=>{window.legacyWrite=()=>navigator.locks.request('ledge-customer-accounts-v1',async()=>{const live=JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'));if(live?.schema!==1)throw Error('صيغة النسخة غير مدعومة');live.administration=null;localStorage.setItem('ledge-customer-accounts-v1',JSON.stringify(live));return true})}""")
+    modern=context.new_page();modern.goto(url+'#administration')
+    modern.wait_for_function("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).schema===2")
+    migrated=modern.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert migrated=={**legacy,'schema':2}
+    modern.locator('#main [data-action=period-close]').click()
+    modern.locator('dialog [data-action=dialog-submit]').click()
+    expect(modern.locator('dialog')).not_to_be_visible()
+    result=old.evaluate("async()=>{try{await window.legacyWrite();return 'unexpected'}catch(e){return e.message}}")
+    assert 'صيغة النسخة غير مدعومة' in result
+    after=modern.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert len(after['administration']['closes'])==1
+    for k in ['customers','products','invoices','receipts','cheques','returns','adjustments']:assert after[k]==legacy[k]
+    context.close();print(f'{engine}: exact older writer fenced, same-origin records and period close preserved')
 
 def main():
     class Handler(SimpleHTTPRequestHandler):
@@ -554,12 +577,14 @@ def main():
         verify_treasury_plans(b,url,db,tmp,'chromium')
         verify_credit_admin(b,url,db,tmp,'chromium')
         verify_legacy_workbook(b,url,db,tmp)
+        verify_same_origin_upgrade(b,url,db,'chromium')
         webkit=p.webkit.launch()
         verify_mobile_scroll(webkit,url,db,'webkit')
         verify_action_feedback(webkit,url,'webkit')
         verify_multi_payment(webkit,url,db,tmp,'webkit')
         verify_treasury_plans(webkit,url,db,tmp,'webkit')
         verify_credit_admin(webkit,url,db,tmp,'webkit')
+        verify_same_origin_upgrade(webkit,url,db,'webkit')
         webkit.close()
         b.close()
     server.shutdown()

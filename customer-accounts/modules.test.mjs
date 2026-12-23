@@ -6,8 +6,9 @@ import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
 import {pathToFileURL} from 'node:url';
 import {createLocalLedgerRepository} from './modules/local-store.mjs';
-import {empty,saveProduct} from './model.mjs';
+import {empty,saveProduct,saveCustomer,saveInvoice,addReceipt,addCheque,customerBalance} from './model.mjs';
 
+import {closePeriod} from './modules/administration.mjs';
 function fixture(){
  let raw=null,writes=0;
  let tail=Promise.resolve();
@@ -54,4 +55,24 @@ test('worker publishes only explicit app/module assets and no data-write endpoin
   assert.equal((await worker.fetch(new Request('https://preview.test/modules/../README.md'))).status,404);
   assert.equal((await worker.fetch(new Request('https://preview.test/',{method:'POST',body:'no'}))).status,405);
  }finally{rmSync(dir,{recursive:true,force:true})}
+});
+
+test('same-key storage upgrade fences the prior schema-1 writer and preserves financial history',async()=>{
+ const f=fixture(),repo=f.repo(),db=empty();
+ saveCustomer(db,{id:'C',name:'Synthetic customer',start:'2026-12-01'});
+ saveProduct(db,{id:'P',name:'Synthetic product',price:10000});
+ saveInvoice(db,{id:'I',customerId:'C',date:'2026-12-01',due:'2026-12-05',taxRate:0,lines:[{productId:'P',qty:1,price:10000}]});
+ addReceipt(db,{id:'R',invoiceId:'I',date:'2026-12-02',amount:2000,method:'نقدي'});
+ addCheque(db,{id:'Q',invoiceId:'I',date:'2026-12-03',due:'2026-12-10',amount:1000,number:'001',bank:'Synthetic bank'});
+ closePeriod(db,{id:'CL',through:'2026-12-03',actor:{id:'owner',role:'owner'},operationId:'OP'},{now:()=> '2026-12-23T12:00:00.000Z'});
+ f.storage.setItem(repo.key,JSON.stringify(db));const original=structuredClone(db);
+ await repo.upgrade();const raw=f.storage.getItem(repo.key);
+ assert.equal(JSON.parse(raw).schema,2);assert.deepEqual(repo.read(),original);assert.equal(customerBalance(repo.read(),'C'),8000);
+ // The previous workspace e0e09657 read + assertState rejects every non-1 schema
+ // before its same-key lock allows a write. Reproduce this exact guard.
+ const previousWrite=()=>f.locks.request(repo.key,async()=>{const live=JSON.parse(f.storage.getItem(repo.key));if(live?.schema!==1)throw Error('صيغة النسخة غير مدعومة');live.administration=null;f.storage.setItem(repo.key,JSON.stringify(live))});
+ await assert.rejects(previousWrite(),/صيغة النسخة غير مدعومة/);
+ assert.equal(f.storage.getItem(repo.key),raw);
+ await assert.rejects(repo.transact(db.revision,d=>addReceipt(d,{id:'R2',invoiceId:'I',date:'2026-12-03',amount:100,method:'نقدي'})),/مغلقة/);
+ assert.equal(f.storage.getItem(repo.key),raw);
 });

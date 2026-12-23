@@ -6,7 +6,33 @@ import {assertState} from './invariants.mjs';
 // persistence boundary. A later authenticated backend can implement the
 // same read/transaction contract without moving financial rules into UI.
 export function createLocalLedgerRepository({storage,locks,key='ledge-customer-accounts-v1'}) {
- const read=()=>{const raw=storage.getItem(key);return raw?assertState(JSON.parse(raw)):empty()};
+ // Storage envelope v2 is deliberately incompatible with the previous
+ // browser writer, which rejects any schema other than 1 BEFORE writing.
+ // Keep the domain and downloadable workbook schema 1: only the local
+ // persistence representation changes. Never move the storage key.
+ const format=2;
+ const read=()=>{const raw=storage.getItem(key);if(!raw)return empty();const parsed=JSON.parse(raw);return parsed?.schema===format?assertState({...parsed,schema:1}):assertState(parsed)};
+ const write=next=>{
+  const serialized=JSON.stringify({...next,schema:format});
+  try {
+   storage.setItem(key,serialized);
+   if(storage.getItem(key)!==serialized)throw Error('readback mismatch');
+  }catch{
+   const err=Error('تعذر تأكيد الحفظ المحلي. أعد فتح النظام وراجع السجل قبل تكرار العملية.');
+   err.code='STORAGE_OUTCOME_UNCONFIRMED';throw err;
+  }
+ };
+ // Fence already-open legacy tabs under the exact same lock used by those
+ // versions. Never delete or copy data to another key; verify before save.
+ const upgrade=async()=>{
+  if(!locks?.request)fail('هذا المتصفح لا يدعم الحفظ الآمن بين النوافذ.');
+  return locks.request(key,async()=>{
+   const raw=storage.getItem(key);if(raw===null)return empty();
+   const live=read();
+   if(JSON.parse(raw).schema===1)write(live);
+   return live;
+  });
+ };
  const transact=async(expectedRevision,operation)=>{
   if(!locks?.request) fail('هذا المتصفح لا يدعم الحفظ الآمن بين النوافذ. افتح النظام في Chrome أو Edge حديث.');
   return locks.request(key,async()=>{
@@ -21,18 +47,9 @@ export function createLocalLedgerRepository({storage,locks,key='ledge-customer-a
     assertAdministrationTransition(live,next);
     assertState(next);
     next.revision=live.revision+1;
-    const serialized=JSON.stringify(next);
-    try {
-      storage.setItem(key,serialized);
-      if(storage.getItem(key)!==serialized)throw Error('readback mismatch');
-    } catch {
-      // A write error can be ambiguous. Do not replay the operation or
-      // present success; force a reload/review of the actual saved state.
-      const err=Error('تعذر تأكيد الحفظ المحلي. أعد فتح النظام وراجع السجل قبل تكرار العملية.');
-      err.code='STORAGE_OUTCOME_UNCONFIRMED';throw err;
-    }
+    write(next);
     return next;
   });
  };
- return {read,transact,key};
+ return {read,transact,upgrade,key};
 }

@@ -467,4 +467,7 @@ dlg.addEventListener('close',syncScrollLock);
 document.addEventListener('scroll',e=>{if(filterMenu&&!e.target.closest?.('#column-popover')){if(phoneLayout()&&$('#column-popover')?.contains(document.activeElement))positionFilter();else closeFilter()}},true);
 window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(views[p]&&p!==page){if(page==='invoice'&&draft)refresh();page=p;query='';offset=0;activeGroup=groupFor(p);mobileOpen=false;render()}});
 page=views[location.hash.slice(1)]?location.hash.slice(1):'dashboard';activeGroup=groupFor(page);render();
+// Fence the previous writer before the next business operation. The key and
+// all document data stay unchanged; the older tab fails its schema guard.
+if(!broken&&navigator.locks)void repository.upgrade().then(live=>{if(live.revision!==db.revision){if(!dlg.open&&page!=='invoice'){db=live;render()}else notify('تغيرت البيانات أثناء تحديث النسخة. راجع الحفظ قبل المتابعة.',true)}}).catch(e=>{broken=true;notify('تعذر تأمين نسخة الحفظ. أعد فتح النظام وراجع النسخة الاحتياطية قبل أي حركة.',true);render()});
 let alertDay=today();setInterval(()=>{const now=today();if(now!==alertDay){alertDay=now;refreshNotifications()}},60_000);
