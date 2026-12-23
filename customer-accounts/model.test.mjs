@@ -1,5 +1,5 @@
 import test from 'node:test';import assert from 'node:assert/strict';
-import {empty,saveCustomer,saveProduct,saveInvoice,addReceipt,addCheque,chequeAction,voidInvoice,addReturn,invoiceBalance,customerBalance,summary,assertState,movements,returnedQty,alerts,saveSettings} from './model.mjs';
+import {empty,saveCustomer,saveProduct,saveInvoice,addReceipt,addCheque,chequeAction,voidInvoice,addReturn,invoiceBalance,customerBalance,summary,assertState,movements,returnedQty,alerts,saveSettings,bulkInvoiceLines} from './model.mjs';
 import {workbookState,mergeWorkbook} from './workbook.mjs';
 const date='2026-12-01',due='2026-12-10';
 function fixture(){const d=empty();saveCustomer(d,{id:'C1',name:'Synthetic',start:date,opening:10000});saveProduct(d,{id:'P1',name:'Test',price:10000});saveInvoice(d,{id:'INV-001',customerId:'C1',date,due,taxRate:10,lines:[{productId:'P1',qty:3,price:10000,discountRate:10}]});return d}
@@ -12,3 +12,27 @@ test('import reconciles fractional Excel cents without copying calculated moveme
 test('new workbook merges unchanged documents, catalog updates and new collections without duplication',()=>{const original=fixture();addReceipt(original,{id:'REC-001',invoiceId:'INV-001',date,amount:5000,method:'cash'});addCheque(original,{id:'CHQ-001',invoiceId:'INV-001',number:'1234',bank:'Test',date,due,amount:10000});const incoming=structuredClone(original);incoming.products[0].price=12000;addReceipt(incoming,{id:'REC-002',invoiceId:'INV-001',date,amount:2000,method:'cash'});chequeAction(incoming,'CHQ-001','cleared','2026-12-11');const result=mergeWorkbook(original,incoming);assert.equal(result.errors.length,0);assert.equal(result.changes.updatedProducts,1);assert.equal(result.changes.newReceipts,1);assert.equal(result.changes.updatedCheques,1);assert.equal(original.receipts.length,1);assert.equal(result.db.receipts.length,2);assert.equal(invoiceBalance(result.db,'INV-001'),12700);const again=mergeWorkbook(result.db,incoming);assert.equal(again.errors.length,0);assert.equal(again.changes.newReceipts,0);assert.equal(again.db.receipts.length,2);assert.equal(invoiceBalance(again.db,'INV-001'),12700)});
 test('changed financial record and opening balance block update atomically; absent rows do not delete records',()=>{const d=fixture();addReceipt(d,{id:'R1',invoiceId:'INV-001',date,amount:1000,method:'cash'});const changed=structuredClone(d);changed.receipts[0].amount=2000;changed.customers[0].opening=0;const result=mergeWorkbook(d,changed);assert.equal(result.db,null);assert.equal(result.errors.length,2);assert.equal(d.receipts[0].amount,1000);const oldSheet=structuredClone(d);oldSheet.receipts=[];const safe=mergeWorkbook(d,oldSheet);assert.equal(safe.db.receipts.length,1)});
 test('settings are validated and do not rewrite existing invoices',()=>{const d=fixture();const before=structuredClone(d.invoices);saveSettings(d,{name:'Test Company',address:'Address',phone:'1234',taxRegistration:'T',commercialRegistration:'C',taxDefault:14,discountDefault:2,dueDays:30,alertDays:10});assert.equal(d.settings.taxDefault,14);assert.equal(d.settings.dueDays,30);assert.deepEqual(d.invoices,before);assert.throws(()=>saveSettings(d,{...d.settings,alertDays:-1}))});
+
+test('bulk invoice paste accepts 13 codes and a matching separate quantity column, preserving text codes and catalog prices',()=>{
+ const products=Array.from({length:13},(_,i)=>({id:'000'+(100+i),name:'Synthetic '+i,price:(i+1)*100,active:true}));
+ const result=bulkInvoiceLines(products,[],products.map(p=>p.id).join('\n'),products.map((_,i)=>String(i+1)).join('\n'),5);
+ assert.equal(result.count,13);assert.equal(result.lines.length,13);assert.equal(result.lines[0].productId,'000100');
+ assert.equal(result.lines[12].qty,13);assert.equal(result.lines[12].price,1300);assert.equal(result.lines[0].discountRate,5);
+});
+test('two Excel columns, repeated codes and existing manually-priced lines are merged without changing the source draft',()=>{
+ const products=[{id:'001',name:'A',price:500,active:true},{id:'002',name:'B',price:700,active:true}];
+ const draft=[{productId:'001',name:'A',price:550,qty:2,discountRate:3}];
+ const result=bulkInvoiceLines(products,draft,'001\t3\r\n002\t2.5\r\n001\t1','',14);
+ assert.equal(result.lines[0].qty,6);assert.equal(result.lines[0].price,550);assert.equal(result.lines[0].discountRate,3);
+ assert.equal(result.lines[1].qty,2.5);assert.equal(result.lines[1].price,700);assert.equal(result.lines[1].discountRate,14);
+ assert.equal(draft[0].qty,2);assert.equal(draft.length,1);
+ assert.equal(bulkInvoiceLines(products,[],'001\n001\n002').lines[0].qty,2);
+});
+test('bulk paste rejects unknown, inactive, invalid and mismatching quantities without partial changes',()=>{
+ const products=[{id:'001',name:'A',price:500,active:true},{id:'002',name:'B',price:700,active:false}];
+ const draft=[{productId:'001',name:'A',price:500,qty:2,discountRate:0}];
+ for(const [codes,quantities] of [['001\n999','3\n2'],['001\n002','3\n2'],['001\n001','2'],['001\t',''],['001\t-1',''],['001\t0',''],['001\t2','3'],['001\t1.00001','']]){
+  assert.throws(()=>bulkInvoiceLines(products,draft,codes,quantities));
+  assert.equal(draft[0].qty,2);assert.equal(draft.length,1);
+ }
+});

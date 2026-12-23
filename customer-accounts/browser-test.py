@@ -38,6 +38,16 @@ def main():
         expect(page.locator('dialog')).not_to_be_visible()
         db=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
         assert [len(db[k]) for k in ['products','customers','invoices','receipts','cheques']]==[1,1,1,1,1]
+        expect(page.locator('.notification-count')).to_have_text('2')
+        expect(page.locator('#payment-floating')).to_be_visible()
+        page.get_by_role('button',name='إغلاق التنبيه',exact=True).click()
+        expect(page.locator('#payment-floating')).not_to_be_visible()
+        page.get_by_label('جرس الإشعارات').click()
+        expect(page.locator('.notification-list')).to_contain_text('INV-001')
+        expect(page.locator('.notification-list')).to_contain_text('CHQ-001')
+        page.get_by_role('button',name='عرض جميع التنبيهات',exact=True).click()
+        expect(page.get_by_role('heading',name='خطة الدفعات والتنبيهات')).to_be_visible()
+        page.goto(url+'#dashboard')
         page.reload();expect(page.get_by_role('heading',name='لوحة المتابعة')).to_be_visible()
         # The fixed frame must keep its dimensions across routes and the sidebar must
         # expose every section without a More menu.
@@ -135,9 +145,24 @@ def main():
         page.locator('#barcode').fill('DEMO-100');page.locator('#barcode').press('Enter')
         page.locator('#barcode').fill('DEMO-100');page.locator('#barcode').press('Enter')
         expect(page.get_by_label('كمية البند 1')).to_have_value('2')
+        page.get_by_role('button',name='لصق أكواد وكميات').click()
+        page.get_by_label('أكواد الأصناف').fill('DEMO-100\nMISSING')
+        page.get_by_label('الكميات',exact=True).fill('3\n1')
+        page.get_by_role('button',name='إضافة البنود').click()
+        expect(page.locator('#bulk-invoice-error')).to_contain_text('MISSING')
+        expect(page.get_by_label('كمية البند 1')).to_have_value('2')
+        assert page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).invoices.length")==0
+        page.get_by_label('أكواد الأصناف').fill('DEMO-100\nDEMO-100')
+        page.get_by_label('الكميات',exact=True).fill('3\n1')
+        page.get_by_role('button',name='إضافة البنود').click()
+        expect(page.get_by_label('كمية البند 1')).to_have_value('6')
+        page.get_by_role('button',name='لصق أكواد وكميات').click()
+        page.get_by_label('أكواد الأصناف').fill('DEMO-100\t2')
+        page.get_by_role('button',name='إضافة البنود').click()
+        expect(page.get_by_label('كمية البند 1')).to_have_value('8')
         page.get_by_role('button',name='حفظ الفاتورة').click()
         expect(page.get_by_role('heading',name='أرشيف الفواتير')).to_be_visible()
-        assert page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).invoices[0].total")==25000
+        assert page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).invoices[0].total")==100000
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         assert not errors,errors
         b.close()
