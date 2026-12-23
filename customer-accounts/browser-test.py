@@ -62,8 +62,8 @@ def main():
         page.get_by_role('button',name='المتابعة والتقارير',exact=True).click()
         page.get_by_role('link',name='أعمار الديون',exact=True).click()
         expect(page.get_by_role('heading',name='أعمار الديون',exact=True)).to_be_visible()
-        expect(page.get_by_text('INV-001',exact=True)).to_be_visible()
-        expect(page.get_by_text('150.00 ج.م',exact=True).first).to_be_visible()
+        expect(page.locator('#main').get_by_text('INV-001',exact=True)).to_be_visible()
+        expect(page.locator('#main').get_by_text('150.00 ج.م',exact=True).first).to_be_visible()
         # The same table has an anchored Excel-like column filter and Latin numbers.
         page.get_by_role('button',name='فلتر العميل',exact=True).click()
         expect(page.get_by_role('dialog',name='فلتر العميل')).to_be_visible()
@@ -71,7 +71,7 @@ def main():
         page.get_by_role('button',name='تطبيق',exact=True).click()
         expect(page.get_by_text('لا توجد بيانات',exact=True)).to_be_visible()
         page.get_by_role('button',name='مسح الفلاتر').click()
-        expect(page.get_by_text('INV-001',exact=True)).to_be_visible()
+        expect(page.locator('#main').get_by_text('INV-001',exact=True)).to_be_visible()
         # Settings are directly accessible even with administration collapsed.
         page.get_by_role('button',name='إعدادات النظام',exact=True).click()
         expect(page.get_by_role('heading',name='إعدادات النظام')).to_be_visible()
