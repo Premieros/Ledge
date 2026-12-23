@@ -1,9 +1,12 @@
 import {empty,today,money,date,nextNumber,customer,invoice,saveCustomer,saveProduct,saveInvoice,voidInvoice,addReceipt,addCheque,chequeAction,chequeStatus,addReturn,returnedQty,movements,invoiceBalance,customerBalance,aging,alerts,summary,invoiceTotals,assertState,saveSettings,datePlus,bulkInvoiceLines} from './model.mjs';
 import {readWorkbook,workbookState,mergeWorkbook} from './workbook.mjs';
 import {fullWorkbook,makeWorkbook,restoreWorkbook,reportSheets} from './excel.mjs';
+import {createLocalLedgerRepository} from './modules/local-store.mjs';
+import {nav,navGroups} from './modules/navigation.mjs';
 const app=document.querySelector('#app'),dlg=document.querySelector('#dialog'),notice=document.querySelector('#notice');
 const key='ledge-customer-accounts-v1';
-const read=()=>{let raw=localStorage.getItem(key);return raw?assertState(JSON.parse(raw)):empty()};
+const repository=createLocalLedgerRepository({storage:{getItem:k=>localStorage.getItem(k),setItem:(k,v)=>localStorage.setItem(k,v)},locks:navigator.locks,key});
+const read=repository.read;
 let db,broken=false;try{db=read()}catch{db=empty();broken=true}
 let page='dashboard',query='',offset=0,sidebarCompact=false,mobileOpen=false,activeGroup='',renderedPage='',period={from:today().slice(0,7)+'-01',to:today()},statementId='',alertDays=db.settings.alertDays,draft=null,imported=null,toastTimer;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,8 +21,6 @@ const optionsInvoice=()=>[['','اختر الفاتورة'],...db.invoices.filter
 const customerName=id=>customer(db,id)?.name||id;
 const badge=(label,cls='')=>`<span class="badge ${cls}">${esc(label)}</span>`;
 const bal=x=>`<span class="money ${x>0?'positive':x<0?'negative':''}">${fmt(x)}</span>`;
-const nav=[['dashboard','لوحة المتابعة','dashboard'],['customers','بيانات العملاء','users'],['products','الأصناف والأسعار','box'],['invoice','فاتورة جديدة','filePlus'],['invoices','أرشيف الفواتير','archive'],['receipts','التحصيلات','wallet'],['cheques','أوراق القبض والشيكات','creditCard'],['returns','مرتجعات المبيعات','undo'],['statement','كشف حساب عميل','list'],['aging','أعمار الديون','clock'],['alerts','خطة الدفعات والتنبيهات','bell'],['movements','سجل الحركات المجمع','book'],['settings','إعدادات النظام','settings'],['imports','استيراد وتحديث البيانات','upload']];
-const navGroups=[{id:'directory',name:'البيانات الأساسية',icon:'users',items:['customers','products']},{id:'operations',name:'العمليات',icon:'receipt',items:['invoice','invoices','receipts','cheques','returns']},{id:'reports',name:'المتابعة والتقارير',icon:'chart',items:['statement','aging','alerts','movements']},{id:'admin',name:'الإدارة',icon:'settings',items:['settings','imports']}];
 const paths={dashboard:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',users:'M16 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2 M14 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0 M20 21v-2a4 4 0 0 0-3-3.9 M16 3a4 4 0 0 1 0 8',box:'M21 8l-9-5-9 5v8l9 5 9-5z M3 8l9 5 9-5 M12 13v8 M7.5 5.5l9 5',filePlus:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M12 12v6 M9 15h6',archive:'M3 4h18v5H3z M5 9v11h14V9 M10 13h4',wallet:'M4 6h14a2 2 0 0 1 2 2v2 M4 6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16V10H4 M20 10h2v6h-6a3 3 0 0 1 0-6h4',creditCard:'M3 5h18a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M1 10h22 M5 15h4',undo:'M9 14l-5-5 5-5 M4 9h10a6 6 0 0 1 0 12h-2',list:'M8 6h13 M8 12h13 M8 18h13 M3 6h.01 M3 12h.01 M3 18h.01',clock:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20z M12 6v6l4 2',bell:'M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9 M10 21h4',book:'M4 19V5a2 2 0 0 1 2-2h14v18H6a2 2 0 0 1-2-2z M4 17h16 M8 7h8 M8 11h8',settings:'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z M12 2v3 M12 19v3 M2 12h3 M19 12h3 M5 5l2 2 M17 17l2 2 M19 5l-2 2 M7 17l-2 2',receipt:'M6 3h12v18l-3-2-3 2-3-2-3 2z M9 8h6 M9 12h6 M9 16h4',chart:'M3 3v18h18 M7 16v-5 M12 16V7 M17 16v-8',chevron:'M6 9l6 6 6-6',menu:'M4 6h16 M4 12h16 M4 18h16',collapse:'M9 5l7 7-7 7',close:'M6 6l12 12 M18 6L6 18',upload:'M12 16V4 M7 9l5-5 5 5 M4 16v4h16v-4',plus:'M12 5v14 M5 12h14'};
 const icon=n=>`<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[n]||paths.list}"/></svg>`;
 const groupFor=p=>navGroups.find(g=>g.items.includes(p))?.id||'';
@@ -60,12 +61,14 @@ function refreshNotifications(){
 
 function notify(text,bad=false){clearTimeout(toastTimer);notice.textContent=text;notice.className='show'+(bad?' bad':'');toastTimer=setTimeout(()=>notice.className='',5500)}
 async function mutate(fn,message){
- if(broken){notify('البيانات المحفوظة غير قابلة للقراءة. استعد نسخة احتياطية أولاً.',true);return false}
- if(!navigator.locks){notify('هذا المتصفح لا يدعم الحفظ الآمن بين النوافذ. افتح النظام في Chrome أو Edge حديث.',true);return false}
- try{return await navigator.locks.request(key,async()=>{
-  const live=read();if(live.revision!==db.revision){db=live;render();throw Error('تغيرت البيانات في نافذة أخرى. راجع العملية قبل الحفظ مجدداً.')}
-  const d=structuredClone(live);fn(d);assertState(d);d.revision=live.revision+1;localStorage.setItem(key,JSON.stringify(d));db=d;notify(message);return true
- })}catch(e){notify(e.message||'تعذر الحفظ',true);return false}
+ if(broken){notify('البيانات المحفوظة غير قابلة للقراءة أو نتيجة الحفظ غير مؤكدة. أعد فتح النظام وراجع السجل أو استعد نسخة احتياطية.',true);return false}
+ try{
+  db=await repository.transact(db.revision,fn);notify(message);return true
+ }catch(e){
+  if(e.code==='REVISION_CHANGED'&&e.current){db=e.current;render()}
+  if(e.code==='STORAGE_OUTCOME_UNCONFIRMED')broken=true;
+  notify(e.message||'تعذر الحفظ',true);return false
+ }
 }
 window.addEventListener('storage',e=>{if(e.key===key){try{if(!dlg.open&&page!=='invoice'){db=read();render()}else notify('تغيرت البيانات في نافذة أخرى؛ راجع الحفظ قبل المتابعة.',true)}catch{broken=true}}});
 const phoneLayout=()=>matchMedia('(max-width:1023px)').matches;
