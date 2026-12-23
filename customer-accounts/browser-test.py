@@ -58,6 +58,43 @@ def main():
         page.get_by_role('button',name='عرض / طباعة').click()
         expect(page.get_by_role('button',name='طباعة A4')).to_be_visible()
         page.get_by_role('button',name='إغلاق',exact=True).first.click()
+        # Regression: the aging route must render the page, not invoke the domain model with no DB.
+        page.get_by_role('button',name='المتابعة والتقارير',exact=True).click()
+        page.get_by_role('link',name='أعمار الديون',exact=True).click()
+        expect(page.get_by_role('heading',name='أعمار الديون',exact=True)).to_be_visible()
+        expect(page.get_by_text('INV-001',exact=True)).to_be_visible()
+        expect(page.get_by_text('150.00 ج.م',exact=True).first).to_be_visible()
+        # The same table has an anchored Excel-like column filter and Latin numbers.
+        page.get_by_role('button',name='فلتر العميل',exact=True).click()
+        expect(page.get_by_role('dialog',name='فلتر العميل')).to_be_visible()
+        page.locator('#filter-all').uncheck()
+        page.get_by_role('button',name='تطبيق',exact=True).click()
+        expect(page.get_by_text('لا توجد بيانات',exact=True)).to_be_visible()
+        page.get_by_role('button',name='مسح الفلاتر').click()
+        expect(page.get_by_text('INV-001',exact=True)).to_be_visible()
+        # Settings are directly accessible even with administration collapsed.
+        page.get_by_role('button',name='إعدادات النظام',exact=True).click()
+        expect(page.get_by_role('heading',name='إعدادات النظام')).to_be_visible()
+        page.locator('input[name=name]').fill('Synthetic Company')
+        page.locator('input[name=taxDefault]').fill('14')
+        page.get_by_role('button',name='حفظ الإعدادات',exact=True).first.click()
+        expect(page.get_by_text('تم حفظ إعدادات المنشأة',exact=True)).to_be_visible()
+        assert page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).settings.taxDefault")==14
+        # Updating with the same sheet does not duplicate documents.
+        with page.expect_file_chooser() as chooser:page.get_by_role('button',name='استيراد Excel',exact=True).click()
+        chooser.value.set_files(path)
+        expect(page.get_by_role('heading',name='مراجعة تحديث Excel')).to_be_visible()
+        expect(page.locator('dialog .error')).to_have_count(0)
+        page.get_by_role('button',name='اعتماد التحديث دون تكرار').click()
+        expect(page.locator('dialog')).not_to_be_visible()
+        db=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+        assert [len(db[k]) for k in ['products','customers','invoices','receipts','cheques']]==[1,1,1,1,1]
+        assert db['settings']['name']=='Synthetic Company'
+        # Every declared page still renders after the visual refactor.
+        for route in ['dashboard','customers','products','invoice','invoices','receipts','cheques','returns','statement','aging','alerts','movements','settings','imports']:
+            page.goto(url+'#'+route)
+            expect(page.locator('#workspace-title')).to_be_visible()
+            expect(page.locator('#main')).not_to_be_empty()
         page.close()
         page=b.new_page(viewport={'width':390,'height':844});page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(url)
@@ -69,7 +106,7 @@ def main():
         expect(page.get_by_role('navigation',name='أقسام النظام')).not_to_be_visible()
         page.get_by_role('button',name='بيانات تجريبية فارغة').click()
         expect(page.get_by_text('تم تجهيز عميل وصنف تجريبيين')).to_be_visible()
-        page.get_by_role('button',name='＋ فاتورة').click()
+        page.locator('.quick-new summary').click();page.get_by_role('button',name='فاتورة مبيعات',exact=True).click()
         expect(page.get_by_role('heading',name='فاتورة مبيعات جديدة')).to_be_visible()
         page.locator('select[name=customerId]').select_option('DEMO-1')
         page.locator('#barcode').fill('DEMO-100');page.locator('#barcode').press('Enter')

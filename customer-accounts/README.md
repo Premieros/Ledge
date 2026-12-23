@@ -11,3 +11,6 @@ Run `python3 -m http.server 8000` from repository root; open `http://localhost:8
 
 ## Premier workspace visual parity
 Uses the PremierOS copper/neutral palette, Cairo typography (OFL font resources from Ledge ERP branch), 56px fixed header, 224px/64px floating sidebar, grouped navigation and compact tables. The Ledge name is retained; accounting model and workbook import contracts remain unchanged. Browser tests check frame dimensions, navigation collapse, mobile menu, import and invoice behavior.
+
+## Workbook updates and organization settings
+Re-import a newer workbook through the import/update screen: preview stable-key additions and master changes, preserve existing documents, refuse financial conflicts atomically, and never delete missing rows. Cheque state changes extend recorded history. Settings persist company/receipt identifiers, default tax/discount/due days and alert window without rewriting posted invoices. Aging route and report table use the canonical model, Latin digits, and Premier’s grouped navigation, actual logo mark, Clivo surfaces and Excel-like column filters. The preview remains browser-local, no customer data hosted.

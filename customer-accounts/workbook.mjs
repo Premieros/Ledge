@@ -81,3 +81,59 @@ export function workbookState({sheets,date1904=false}){
  db.imported=true;try{assertState(db)}catch(e){errors.push(e.message)}
  return {db,warnings:[...new Set(warnings)].map(w=>({message:w,count:warnings.filter(x=>x===w).length})),errors:[...new Set(errors)],counts:{products:db.products.length,customers:db.customers.length,invoices:db.invoices.length,receipts:db.receipts.length,cheques:db.cheques.length,returns:db.returns.length}};
 }
+
+// A new workbook is a reconciliation input, never a destructive replacement.
+// Stable document keys preserve local operations and previous posted history.
+const canonical=(x)=>JSON.stringify(x);
+const invoiceKey=i=>({id:i.id,customerId:i.customerId,customerName:i.customerName,date:i.date,due:i.due,status:i.status,notes:i.notes||'',tax:i.tax,total:i.total,net:i.net,lines:i.lines.map(l=>({id:l.id,productId:l.productId,name:l.name,qty:l.qty,price:l.price,discount:l.discount,net:l.net,total:l.total}))});
+const receiptKey=r=>({id:r.id,invoiceId:r.invoiceId,customerId:r.customerId,date:r.date,amount:r.amount,method:r.method,notes:r.notes||''});
+const chequeKey=c=>({id:c.id,invoiceId:c.invoiceId,customerId:c.customerId,number:c.number,bank:c.bank,amount:c.amount,date:c.date,due:c.due,notes:c.notes||''});
+const returnKey=r=>({id:r.id,invoiceId:r.invoiceId,customerId:r.customerId,date:r.date,amount:r.amount,notes:r.notes||'',lines:r.lines.map(l=>({lineId:l.lineId,qty:l.qty,amount:l.amount}))});
+const same=(a,b)=>canonical(a)===canonical(b);
+export function mergeWorkbook(current,incoming) {
+ const db=structuredClone(current),errors=[],changes={newProducts:0,updatedProducts:0,newCustomers:0,updatedCustomers:0,newInvoices:0,newReceipts:0,newCheques:0,updatedCheques:0,newReturns:0,unchanged:0};
+ const conflict=(kind,id,msg)=>errors.push({kind,id,message:msg});
+ const attempt=(kind,id,fn)=>{try{fn()}catch(e){conflict(kind,id,e.message)}};
+ for(const p of incoming.products)attempt('صنف',p.id,()=>{
+  const old=db.products.find(x=>x.id===p.id);
+  if(!old){saveProduct(db,p);changes.newProducts++}
+  else if(old.name!==p.name||old.price!==p.price){saveProduct(db,{...p,active:old.active});changes.updatedProducts++}
+  else changes.unchanged++;
+ });
+ for(const c of incoming.customers)attempt('عميل',c.id,()=>{
+  const old=db.customers.find(x=>x.id===c.id);
+  if(!old){saveCustomer(db,c);changes.newCustomers++}
+  else if(!same(old,c)){saveCustomer(db,c);changes.updatedCustomers++}
+  else changes.unchanged++;
+ });
+ function addDocuments(key,fn,countLabel,kind){
+  for(const incomingRow of incoming[key])attempt(kind,incomingRow.id,()=>{
+   const old=db[key].find(r=>r.id===incomingRow.id);
+   if(old){if(!same(fn(old),fn(incomingRow)))err('المستند موجود بقيم مختلفة؛ لم يُعدّل السجل التاريخي');changes.unchanged++;return}
+   if(key!=='invoices'){
+    const parent=invoice(db,incomingRow.invoiceId);
+    if(!parent||parent.customerId!==incomingRow.customerId||errors.some(e=>e.kind==='فاتورة'&&e.id===parent.id))err('الفاتورة المرتبطة غير متطابقة');
+   }else if(!db.customers.some(c=>c.id===incomingRow.customerId))err('العميل غير موجود');
+   db[key].push(structuredClone(incomingRow));changes[countLabel]++;
+  });
+ }
+ addDocuments('invoices',invoiceKey,'newInvoices','فاتورة');
+ addDocuments('receipts',receiptKey,'newReceipts','تحصيل');
+ for(const c of incoming.cheques)attempt('شيك',c.id,()=>{
+  const old=db.cheques.find(x=>x.id===c.id),i=invoice(db,c.invoiceId);
+  if(!i||i.customerId!==c.customerId||errors.some(e=>e.kind==='فاتورة'&&e.id===i.id))err('الفاتورة المرتبطة غير متطابقة');
+  if(!old){if(db.cheques.some(x=>x.number===c.number&&x.bank===c.bank))err('رقم الشيك مستخدم');db.cheques.push(structuredClone(c));changes.newCheques++;return}
+  if(!same(chequeKey(old),chequeKey(c)))err('بيانات الشيك الأساسية مختلفة؛ لم يُعدّل المستند');
+  const last=c.events.at(-1),prior=old.events.at(-1);
+  if(same(old.events,c.events)||(!last&&prior)){changes.unchanged++;return}
+  // A newly supplied status can extend the existing history, but an older
+  // workbook never rewinds a receipt. A returned sheet may omit past clearance.
+  if(last&&old.events.some(e=>e.status===last.status&&e.date===last.date)){changes.unchanged++;return}
+  if(last&&(!prior||prior.date<=last.date)){chequeAction(db,old.id,last.status,last.date);changes.updatedCheques++;return}
+  err('تاريخ أو حالة الشيك يتعارض مع السجل الحالي');
+ });
+ addDocuments('returns',returnKey,'newReturns','مرتجع');
+ try{assertState(db)}catch(e){conflict('مطابقة','',e.message)}
+ db.imported=true;
+ return {db:errors.length?null:db,errors,changes};
+}
