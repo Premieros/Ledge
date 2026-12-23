@@ -150,9 +150,11 @@ def verify_action_feedback(browser,url,engine):
         page.wait_for_function("document.querySelector('[data-action=save-invoice]').classList.contains('control-pressed')")
         assert button.evaluate("e=>getComputedStyle(e).filter")!='none'
         cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+        expect(button).not_to_have_class('control-pressed')
     # Hold the actual Web Lock to deterministically exercise busy UI, not fake a save.
     page.evaluate("""async()=>{await new Promise(resolve=>navigator.locks.request('ledge-customer-accounts-v1',()=>new Promise(release=>{window.releaseTestLock=release;resolve()})))}""")
     button.tap()
+    assert not button.evaluate("e=>e.classList.contains('control-pressed')")
     expect(button).to_be_disabled()
     expect(button).to_have_attribute('aria-busy','true')
     assert 'جاري التنفيذ' in button.evaluate("e=>getComputedStyle(e,'::after').content")
