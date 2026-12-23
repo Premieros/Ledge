@@ -1,4 +1,6 @@
 import {assertState,aging,alerts,summary,movements,customerBalance,invoiceBalance,chequeStatus,today,paymentAllocationAt,customerPaymentStatus} from './model.mjs';
+import {treasuryReport} from './modules/treasury.mjs';
+import {paymentPlansReport} from './modules/payment-plans.mjs';
 import {salesCollectionsReport} from './modules/reports.mjs';
 const n=x=>(x||0)/100;
 const status={received:'مستلم',cleared:'محصل',returned:'مرتد',cancelled:'ملغى'};
@@ -50,6 +52,18 @@ export function reportSheets(db,asOf=today(),from='0001-01-01',{legacy=false}={}
   const receipts=db.customerPayments;
   result.push(sheet('دفعات العملاء',['رقم القبض','التاريخ','كود العميل','اسم العميل','طريقة السداد','المبلغ المقبوض','المخصص عند التسجيل','المقدم عند التسجيل','المقدم المتبقي','الحالة','ملاحظات','رقم العكس','تاريخ العكس','سبب العكس'],receipts.map(p=>[p.id,p.date,p.customerId,p.customerName||names(db,p.customerId),p.method,n(p.amount),n(p.amount-p.unapplied),n(p.unapplied),p.reversed?0:n(paymentAllocationAt(p,'9999-12-31').unapplied),customerPaymentStatus(p)==='reversed'?'معكوس':'مرحّل',p.notes,p.reversed?.id||'',p.reversed?.date||'',p.reversed?.reason||''])));
   result.push(sheet('تخصيصات الدفعات',['رقم القبض','رقم الحركة','التاريخ','نوع الحركة','رقم الفاتورة','المبلغ','ملاحظات'],receipts.flatMap(p=>[...p.allocations.map(a=>[p.id,p.id,p.date,'تخصيص أصل القبض',a.invoiceId,n(a.amount),p.notes]),...p.applications.flatMap(e=>e.allocations.map(a=>[p.id,e.id,e.date,'تخصيص من مقدم',a.invoiceId,n(a.amount),e.notes])),...(p.reversed?[...p.reversed.allocations.map(a=>[p.id,p.reversed.id,p.reversed.date,'عكس تخصيص',a.invoiceId,n(a.amount),p.reversed.reason]),...(p.reversed.unapplied?[[p.id,p.reversed.id,p.reversed.date,'عكس مبلغ مقدم','',n(p.reversed.unapplied),p.reversed.reason]]:[])]:[])])));
+ }
+ if(!legacy&&db.treasury){
+  const t=treasuryReport(db,asOf);
+  result.push(sheet('الخزينة والبنوك',['رقم الحساب','الاسم','النوع','افتتاحي','وارد','صادر','الرصيد','غير مطابق','الحالة'],t.accounts.map(a=>[a.id,a.name,a.kind==='cash'?'خزينة':'بنك',n(a.opening),n(a.inflow),n(a.outflow),n(a.balance),a.unmatchedCount,a.active?'نشط':'موقوف'])));
+  result.push(sheet('حركات الخزينة',['معرف الحركة','المصدر','التاريخ','النوع','رقم الحساب','المبلغ','طريقة السداد','مطابق'],t.rows.map(x=>[x.id,x.sourceId,x.date,x.type,x.accountId||'غير مخصص',n(x.amount),x.method||'',x.reconciled?'نعم':'لا'])));
+  result.push(sheet('مطابقات البنوك',['الرقم','الحركة','البنك','مرجع الكشف','تاريخ الكشف','تاريخ المطابقة','المبلغ','البيان'],db.treasury.reconciliations.map(x=>[x.id,x.movementId,x.accountId,x.statementId,x.statementDate,x.checkedOn,n(x.amount),x.reason])));
+  result.push(sheet('تخصيصات الخزينة',['المستند','الحساب','تاريخ التخصيص','البيان'],db.treasury.sourceLinks.map(x=>[x.sourceKey,x.accountId,x.assignedOn,x.reason])));
+ }
+ if(!legacy&&db.paymentPlans?.length){
+  const p=paymentPlansReport(db,{asOf});
+  result.push(sheet('خطط التحصيل',['الخطة','الفاتورة','العميل','الحالة','المتبقي','المخطط','غير المخطط','متأخر','مستحق اليوم'],p.plans.map(x=>[x.id,x.invoiceId,x.customerName,x.status,x.invoiceOutstanding===null?'':n(x.invoiceOutstanding),x.plannedOutstanding===null?'':n(x.plannedOutstanding),x.unplannedOutstanding===null?'':n(x.unplannedOutstanding),x.overdueOutstanding===null?'':n(x.overdueOutstanding),x.dueTodayOutstanding===null?'':n(x.dueTodayOutstanding)])));
+  result.push(sheet('سجل وعود التحصيل',['الخطة','الفاتورة','تاريخ التسجيل','العميل','الحالة','معرف الوعد','الاستحقاق','المبلغ','ملاحظات'],db.paymentPlans.flatMap(x=>x.installments.length?x.installments.map(i=>[x.id,x.invoiceId,x.createdOn,x.customerName,x.state,i.id,i.due,n(i.amount),x.notes]):[[x.id,x.invoiceId,x.createdOn,x.customerName,x.state,'','','',x.notes]])));
  }
  if(!legacy){
   const report=salesCollectionsReport(db,{from,to:asOf});
