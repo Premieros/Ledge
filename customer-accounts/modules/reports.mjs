@@ -19,7 +19,7 @@ const missingRep={key:'missing',id:null,name:UNKNOWN_REP};
 const noItem={key:'unallocated',id:null,name:UNALLOCATED_ITEM};
 const snapshotCustomer=i=>({key:'id:'+requireText(i.customerId,'كود العميل'),id:i.customerId,name:clean(i.customerName)||'عميل دون اسم محفوظ ('+i.customerId+')'});
 const snapshotItem=l=>({key:'id:'+requireText(l.productId,'كود الصنف'),id:l.productId,name:clean(l.name)||'صنف دون اسم محفوظ ('+l.productId+')'});
-const summary=()=>({invoiceCount:0,returnCount:0,receiptCount:0,chequeCollectionCount:0,chequeReversalCount:0,chequeReceiptCount:0,uncollectedChequeReturnCount:0,chequeCancellationCount:0,sales:0,returns:0,netSales:0,directCollections:0,chequeCollections:0,chequeReversals:0,netCollections:0,chequeReceivedFace:0,uncollectedChequeReturnedFace:0,cancelledChequeFace:0,soldQuantity:0,returnedQuantity:0});
+const summary=()=>({invoiceCount:0,returnCount:0,receiptCount:0,receiptReversalCount:0,receiptReversals:0,chequeCollectionCount:0,chequeReversalCount:0,chequeReceiptCount:0,uncollectedChequeReturnCount:0,chequeCancellationCount:0,sales:0,returns:0,netSales:0,directCollections:0,chequeCollections:0,chequeReversals:0,netCollections:0,chequeReceivedFace:0,uncollectedChequeReturnedFace:0,cancelledChequeFace:0,soldQuantity:0,returnedQuantity:0});
 function accumulate(rows){
  const r=summary(),invoices=new Set(),returns=new Set();
  for(const x of rows){
@@ -27,6 +27,7 @@ function accumulate(rows){
   if(kind==='sale'){invoices.add(documentId);r.sales=plus(r.sales,amount);r.soldQuantity+=qty}
   else if(kind==='sale-return'){returns.add(documentId);r.returns=plus(r.returns,amount);r.returnedQuantity+=qty}
   else if(kind==='receipt'){r.receiptCount++;r.directCollections=plus(r.directCollections,amount)}
+  else if(kind==='receipt-reversal'){r.receiptReversalCount++;r.receiptReversals=plus(r.receiptReversals,amount)}
   else if(kind==='cheque-cleared'){r.chequeCollectionCount++;r.chequeCollections=plus(r.chequeCollections,amount)}
   else if(kind==='cheque-reversal'){r.chequeReversalCount++;r.chequeReversals=plus(r.chequeReversals,amount)}
   else if(kind==='cheque-received'){r.chequeReceiptCount++;r.chequeReceivedFace=plus(r.chequeReceivedFace,amount)}
@@ -34,7 +35,7 @@ function accumulate(rows){
   else if(kind==='cheque-cancelled'){r.chequeCancellationCount++;r.cancelledChequeFace=plus(r.cancelledChequeFace,amount)}
  }
  r.invoiceCount=invoices.size;r.returnCount=returns.size;
- r.netSales=plus(r.sales,-r.returns);r.netCollections=plus(plus(r.directCollections,r.chequeCollections),-r.chequeReversals);
+ r.netSales=plus(r.sales,-r.returns);r.netCollections=plus(plus(plus(r.directCollections,r.chequeCollections),-r.chequeReversals),-r.receiptReversals);
  return r;
 }
 function grouped(rows,dimension){
@@ -100,6 +101,21 @@ export function salesCollectionsReport(db,{from='0001-01-01',to=today()}={}){
   const i=linked(r);date(r.date);if(r.date<i.date)throw Error('تاريخ تحصيل غير صالح: '+r.id);
   add({kind:'receipt',document:r,invoice:i,amount:r.amount});
  }
+ // A multi-allocation receipt is counted once, not once per invoice. An
+ // advance allocation is a zero-net ledger transfer, not another collection.
+ for(const p of db.customerPayments||[]){
+  const origin=p.allocations.length===1&&p.unapplied===0?allInvoices.get(p.allocations[0].invoiceId):null;
+  const source=p.allocations.length?allInvoices.get(p.allocations[0].invoiceId):null;
+  if(p.allocations.some(a=>{const i=allInvoices.get(a.invoiceId);return !i||i.status!=='posted'||i.customerId!==p.customerId}))throw Error('قبض غير مطابق للفواتير: '+p.id);
+  const addPayment=(kind,at,id)=>{
+   date(at);if(at<from||at>to)return;
+   rows.push({kind,documentId:requireText(id,'رقم القبض'),invoiceId:origin?.id||null,lineId:null,eventIndex:null,date:at,
+     customer:{key:'id:'+requireText(p.customerId,'كود العميل'),id:p.customerId,name:clean(p.customerName)||clean(source?.customerName)||'عميل دون اسم محفوظ ('+p.customerId+')'},
+     item:{...noItem},representative:{...(origin?explicitRepresentative(origin)||missingRep:missingRep)},movementRepresentative:explicitRepresentative(p),amount:cents(p.amount,p.id),qty:0,method:p.method});
+  };
+  addPayment('receipt',p.date,p.id);
+  if(p.reversed)addPayment('receipt-reversal',p.reversed.date,p.reversed.id);
+ }
  for(const c of db.cheques){
   const i=linked(c);date(c.date);if(c.date<i.date)throw Error('تاريخ شيك غير صالح: '+c.id);
   add({kind:'cheque-received',document:c,invoice:i,amount:c.amount});
@@ -114,5 +130,5 @@ export function salesCollectionsReport(db,{from='0001-01-01',to=today()}={}){
  }
  rows.sort((a,b)=>a.date.localeCompare(b.date)||a.documentId.localeCompare(b.documentId)||((a.eventIndex??-1)-(b.eventIndex??-1))||String(a.lineId??'').localeCompare(String(b.lineId??''))||a.kind.localeCompare(b.kind));
  return {from,to,summary:accumulate(rows),byCustomer:grouped(rows,'customer'),byItem:grouped(rows,'item'),byDate:grouped(rows,'day'),byRepresentative:grouped(rows,'representative'),rows,
-  definitions:{sales:'إجمالي الفواتير المرحلة شامل الضريبة بعد الخصم، دون الملغاة',netSales:'المبيعات مطروحاً منها المرتجعات بتاريخ المرتجع',collections:'التحصيلات النقدية/البطاقات/التحويلات + الشيكات المحصلة - ارتداد الشيك المحصل',chequeFace:'استلام الورقة أو إلغاء/ارتداد ورقة غير محصلة لا يدخل في التحصيل',itemCollections:'غير موزعة على صنف؛ لا توجد مخصصات قبض لكل بند',representative:'مندوب الفاتورة المسجل، وليس بالضرورة منفذ التحصيل؛ المندوب المفقود يظهر بوضوح',period:'تواريخ الحركات الفعلية في الفترة شاملة البداية والنهاية؛ الفواتير الحالية المرحلة فقط، وليس إعادة بناء نسخة تاريخية',excluded:'الأرصدة الافتتاحية والتسويات ليست مبيعات أو تحصيلات'}};
+  definitions:{sales:'إجمالي الفواتير المرحلة شامل الضريبة بعد الخصم، دون الملغاة',netSales:'المبيعات مطروحاً منها المرتجعات بتاريخ المرتجع',collections:'التحصيلات النقدية/البطاقات/التحويلات + الشيكات المحصلة - ارتداد الشيك المحصل - عكس القبض. تخصيص المقدم لا يعد قبضاً جديداً',chequeFace:'استلام الورقة أو إلغاء/ارتداد ورقة غير محصلة لا يدخل في التحصيل',itemCollections:'غير موزعة على صنف؛ لا توجد مخصصات قبض لكل بند',representative:'مندوب الفاتورة المسجل، وليس بالضرورة منفذ التحصيل؛ المندوب المفقود يظهر بوضوح',period:'تواريخ الحركات الفعلية في الفترة شاملة البداية والنهاية؛ الفواتير الحالية المرحلة فقط، وليس إعادة بناء نسخة تاريخية',excluded:'الأرصدة الافتتاحية والتسويات ليست مبيعات أو تحصيلات'}};
 }

@@ -7,3 +7,4 @@ export {invoiceTotals,linked,saveInvoice,voidInvoice,returnedQty,addReturn} from
 export {addReceipt,addCheque,chequeStatus,chequeAction} from './modules/collections.mjs';
 export {movements,invoiceBalance,customerBalance,daysBetween,aging,alerts,summary} from './modules/ledger.mjs';
 export {assertState} from './modules/invariants.mjs';
+export {postCustomerPayment,allocateCustomerAdvance,reverseCustomerPayment,customerPaymentStatus,paymentAllocationAt} from './modules/payments.mjs';

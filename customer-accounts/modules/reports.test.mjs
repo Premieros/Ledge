@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {empty,saveCustomer,saveProduct,saveInvoice,voidInvoice,addReceipt,addCheque,chequeAction,addReturn,summary} from '../model.mjs';
+import {empty,saveCustomer,saveProduct,saveInvoice,voidInvoice,addReceipt,addCheque,chequeAction,addReturn,summary,invoiceBalance,postCustomerPayment,allocateCustomerAdvance,reverseCustomerPayment} from '../model.mjs';
 import {salesCollectionsReport} from './reports.mjs';
 const make=()=>{
  const db=empty();
@@ -76,4 +76,20 @@ test('refuses inconsistent amounts rather than silently misreporting',()=>{
  assert.throws(()=>salesCollectionsReport(db,{from:'2026-12-01',to:'2026-12-08'}),/إجمالي بنود الفاتورة/);
  const db2=make();db2.cheques[0].events.push({status:'cleared',date:'2026-12-09'});
  assert.throws(()=>salesCollectionsReport(db2,{from:'2026-12-01',to:'2026-12-10'}),/تاريخ حالة شيك/);
+});
+
+test('multi-invoice receipt counted once, advance application is not cash, reversal reconciles by source',()=>{
+ const db=make();
+ saveInvoice(db,{id:'C',customerId:'C1',date:'2026-12-01',due:'2026-12-20',taxRate:0,lines:[{productId:'P2',qty:1,price:500}]});
+ const p=postCustomerPayment(db,{id:'M1',customerId:'C1',date:'2026-12-11',method:'تحويل',amount:300,allocations:[{invoiceId:'A',amount:100},{invoiceId:'C',amount:100}],confirmAdvance:true},invoiceBalance);
+ allocateCustomerAdvance(db,p.id,{id:'M2',date:'2026-12-12',allocations:[{invoiceId:'C',amount:100}]},invoiceBalance);
+ reverseCustomerPayment(db,p.id,{id:'M3',date:'2026-12-13',reason:'Synthetic reversal'});
+ const start=salesCollectionsReport(db,{from:'2026-12-11',to:'2026-12-11'});
+ assert.equal(start.summary.receiptCount,1);assert.equal(start.summary.netCollections,300);
+ assert.equal(start.byRepresentative.find(g=>g.key==='missing').netCollections,300);
+ const transfer=salesCollectionsReport(db,{from:'2026-12-12',to:'2026-12-12'});
+ assert.equal(transfer.summary.netCollections,0);
+ const reverse=salesCollectionsReport(db,{from:'2026-12-13',to:'2026-12-13'});
+ assert.equal(reverse.summary.receiptReversals,300);assert.equal(reverse.summary.netCollections,-300);
+ assert.equal(salesCollectionsReport(db,{from:'2026-12-01',to:'2026-12-13'}).summary.netCollections,summary(db,'2026-12-01','2026-12-13').collections);
 });

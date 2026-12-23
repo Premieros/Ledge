@@ -187,6 +187,55 @@ def verify_action_feedback(browser,url,engine):
     context.close()
     print(f'{engine}: pressed/busy state, single invoice, single dialog save and stable close passed')
 
+
+def verify_multi_payment(browser,url,seed,tmp,engine):
+    page=browser.new_page(viewport={'width':390,'height':844})
+    page.goto(url)
+    page.evaluate("""async seed=>{const m=await import('/model.mjs');m.saveInvoice(seed,{id:'INV-MULTI',customerId:'C1',date:'2026-12-01',due:'2026-12-15',taxRate:0,lines:[{productId:seed.products[0].id,qty:1,price:10000,discountRate:0}]});localStorage.setItem('ledge-customer-accounts-v1',JSON.stringify(seed))}""",seed)
+    page.goto(url+'#receipts');page.reload()
+    page.locator('[data-action=customer-payment]').click()
+    page.locator('dialog select[name=customerId]').select_option('C1')
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('dialog input[name=amount]')).to_be_visible()
+    page.locator('dialog input[name=amount]').fill('120')
+    page.locator('dialog input[name=allocation-0]').fill('50')
+    page.locator('dialog input[name=allocation-1]').fill('60')
+    page.locator('dialog input[name=confirmAdvance]').check()
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('dialog')).not_to_be_visible()
+    state=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert len(state['customerPayments'])==1 and state['customerPayments'][0]['unapplied']==1000
+    assert len(state['receipts'])==len(seed['receipts'])
+    page.locator('[data-action=advance-allocate]').click()
+    page.locator('dialog input[name=allocation-0]').fill('10')
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('dialog')).not_to_be_visible()
+    state=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert len(state['customerPayments'][0]['applications'])==1
+    page.locator('[data-action=payment-reverse]').click()
+    page.locator('dialog input[name=reason]').fill('Synthetic reversal')
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('dialog')).not_to_be_visible()
+    state=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert state['customerPayments'][0]['reversed']['unapplied']==0
+    assert len(state['customerPayments'])==1
+    expect(page.locator('[data-action=payment-reverse]')).to_have_count(0)
+    assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
+    with page.expect_download() as download:page.locator('#main [data-action=export-all]').click()
+    target=Path(tmp)/('multi-payment-'+engine+'.xlsx');download.value.save_as(target)
+    complete=load_workbook(target,read_only=True,data_only=True)
+    assert 'دفعات العملاء' in complete.sheetnames and 'تخصيصات الدفعات' in complete.sheetnames
+    blank=browser.new_page();blank.goto(url)
+    with blank.expect_file_chooser() as chooser:blank.locator('header [data-action=open-import]').click()
+    chooser.value.set_files(target)
+    expect(blank.locator('dialog [data-action=confirm-restore]')).to_be_visible()
+    blank.locator('dialog [data-action=confirm-restore]').click()
+    expect(blank.locator('dialog')).not_to_be_visible()
+    restored=blank.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert restored['customerPayments']==state['customerPayments']
+    blank.close();page.close()
+    print(f'{engine}: multi-invoice collection, advance allocation, reversal and Excel restoration passed')
+
 def main():
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self,*a,**kw):super().__init__(*a,directory=str(Path(__file__).resolve().parent),**kw)
@@ -270,7 +319,7 @@ def main():
         assert [len(db[k]) for k in ['products','customers','invoices','receipts','cheques']]==[1,1,1,1,1]
         assert db['settings']['name']=='Synthetic Company'
         # Every declared page still renders after the visual refactor.
-        for route in ['dashboard','customers','products','invoice','invoices','receipts','cheques','returns','statement','aging','alerts','movements','settings','imports']:
+        for route in ['dashboard','customers','products','invoice','invoices','receipts','cheques','returns','statement','aging','alerts','movements','reports','settings','imports']:
             page.goto(url+'#'+route)
             expect(page.locator('#workspace-title')).to_be_visible()
             expect(page.locator('#main')).not_to_be_empty()
@@ -285,7 +334,7 @@ def main():
         with page.expect_download() as download:page.locator('#main [data-action=export-all]').click()
         target=Path(tmp)/'complete.xlsx';download.value.save_as(target)
         complete=load_workbook(target,read_only=True,data_only=True)
-        assert len(complete.sheetnames)==20 and complete['data']['C3'].value==100
+        assert len(complete.sheetnames)==24 and complete['data']['C3'].value==100
         assert complete['أعمار الديون']['H4'].value==150
         blank=b.new_page();blank.goto(url)
         with blank.expect_file_chooser() as chooser:blank.locator('header [data-action=open-import]').click()
@@ -336,9 +385,11 @@ def main():
         assert not errors,errors
         verify_mobile_scroll(b,url,db,'chromium')
         verify_action_feedback(b,url,'chromium')
+        verify_multi_payment(b,url,db,tmp,'chromium')
         webkit=p.webkit.launch()
         verify_mobile_scroll(webkit,url,db,'webkit')
         verify_action_feedback(webkit,url,'webkit')
+        verify_multi_payment(webkit,url,db,tmp,'webkit')
         webkit.close()
         b.close()
     server.shutdown()
