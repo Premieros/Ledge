@@ -53,7 +53,7 @@ def main():
         expect(page.get_by_role('link',name='بيانات العملاء')).not_to_be_visible()
         page.get_by_role('link',name='أرشيف الفواتير').click()
         after=page.locator('.top').bounding_box()
-        assert [round(header[k]) for k in ['x','y','width','height']]==[round(after[k]) for k in ['x','y','width','height']]
+        assert [round(header[k]) for k in ['x','y','width','height']]==[round(after[k]) for k in ['x','y','width','height']], (header, after)
         assert page.evaluate("document.fonts.check('14px Cairo')")
         page.get_by_role('button',name='عرض / طباعة').click()
         expect(page.get_by_role('button',name='طباعة A4')).to_be_visible()
