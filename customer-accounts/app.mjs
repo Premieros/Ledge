@@ -168,7 +168,28 @@ function render(){
 function refresh(){if(page==='invoice'){const f=$('#invoice-form');if(f){for(const n of ['customerId','date','due','taxRate','discountRate'])draft[n]=['taxRate','discountRate'].includes(n)?Number(f.elements[n].value):f.elements[n].value;draft.notes=$('#invoice-notes').value}}}
 function dialog(title,html,submit='حفظ',handler=null){dlg.innerHTML=`<header><h2>${title}</h2><button type="button" data-action="close-dialog" aria-label="إغلاق">×</button></header><section>${handler?`<form id="dialog-form" class="form">${html}</form>`:html}</section><footer>${handler?btn(submit,'dialog-submit','','primary'):''}${btn('إغلاق','close-dialog')}</footer>`;dlg.dataset.handler='';dlg._handler=handler;if(!dlg.open)dlg.showModal();dlg.querySelector(':scope > section').scrollTop=0;syncScrollLock()}
 const formData=()=>Object.fromEntries(new FormData($('#dialog-form',dlg)));
-async function submitDialog(){const f=$('#dialog-form',dlg);if(!f?.reportValidity())return;try{await dlg._handler(formData())}catch(e){notify(e.message,true)}}
+let dialogPending=false;
+function showPending(button){
+ if(!button)return ()=>{};
+ const disabled=button.disabled, priorBusy=button.getAttribute('aria-busy');
+ button.disabled=true;button.setAttribute('aria-busy','true');
+ return ()=>{button.disabled=disabled;if(priorBusy===null)button.removeAttribute('aria-busy');else button.setAttribute('aria-busy',priorBusy)};
+}
+async function withDialogPending(button,handler){
+ if(dialogPending||!dlg.open)return;
+ dialogPending=true;
+ const restore=showPending(button);
+ const closers=[...dlg.querySelectorAll('[data-action="close-dialog"]')].map(b=>[b,b.disabled]);
+ closers.forEach(([b])=>b.disabled=true);
+ dlg.setAttribute('aria-busy','true');
+ try{await handler()}finally{dialogPending=false;restore();closers.forEach(([b,disabled])=>b.disabled=disabled);dlg.removeAttribute('aria-busy')}
+}
+async function submitDialog(){
+ const f=$('#dialog-form',dlg);
+ if(dialogPending||!f?.reportValidity())return;
+ const values=formData(),handler=dlg._handler;
+ try{await withDialogPending($('[data-action="dialog-submit"]',dlg),()=>handler(values))}catch(e){notify(e.message,true)}
+}
 function printInvoice(i,version=false){dialog('فاتورة '+esc(i.id),`<div class="invoice-print"><div class="row"><h1>${esc(db.settings.name)} | فاتورة مبيعات</h1><strong>${esc(i.id)}</strong></div><p>${esc(db.settings.address||"")}${db.settings.phone?" · "+esc(db.settings.phone):""}${db.settings.taxRegistration?" · ضريبي: "+esc(db.settings.taxRegistration):""}${db.settings.commercialRegistration?" · تجاري: "+esc(db.settings.commercialRegistration):""}</p><div class="row"><p>العميل: ${esc(i.customerName)}</p><p>التاريخ: ${i.date}</p><p>الاستحقاق: ${i.due}</p></div>${i.status==='void'||version?'<div class="hint warning">نسخة تاريخية / ملغاة</div>':''}<table><thead><tr><th>الباركود</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th>الإجمالي</th></tr></thead><tbody>${i.lines.map(l=>`<tr><td>${esc(l.productId)}</td><td>${esc(l.name)}</td><td>${qty(l.qty)}</td><td>${fmt(l.price)}</td><td>${fmt(l.discount)}</td><td>${fmt(l.net)}</td></tr>`).join('')}</tbody></table><div class="sum"><div><small>قبل الضريبة</small><strong>${fmt(i.net)}</strong></div><div><small>الضريبة</small><strong>${fmt(i.tax)}</strong></div><div><small>الصافي</small><strong>${fmt(i.total)}</strong></div></div><p>${esc(i.notes)}</p></div><div class="row no-print">${btn('طباعة A4','print','','primary')}</div>`)}
 function finish(ok){if(ok){dlg.close();render()}}
 function openCustomer(id){let c=customer(db,id)||{};dialog(id?'تعديل العميل':'عميل جديد',field('كود العميل','id',c.id,'text',id?'readonly required':'required')+field('الاسم','name',c.name,'text','required')+field('الهاتف','phone',c.phone)+field('العنوان','address',c.address)+field('حد الائتمان','limit',(c.limit||0)/100,'number','step="0.01"')+field('الرصيد الافتتاحي','opening',(c.opening||0)/100,'number','step="0.01"')+field('تاريخ بدء التعامل','start',c.start||today(),'date','required')+field('نظام البيع','channel',c.channel)+field('فرعي 1','group',c.group)+field('فرعي 2','group2',c.group2)+select('الحالة','active',[['yes','نشط'],['no','غير نشط']],c.active===false?'no':'yes')+field('ملاحظات','notes',c.notes),'حفظ',async f=>finish(await mutate(d=>saveCustomer(d,{...f,limit:money(f.limit),opening:money(f.opening),active:f.active==='yes'}),'تم حفظ العميل')))}
@@ -285,7 +306,32 @@ async function runAction(action,id){
  case 'csv-movements':csv('movements',['التاريخ','المستند','العميل','الحركة','مدين','دائن','ورقة القبض'],movements(db,null,period.to).filter(r=>r.date>=period.from).map(r=>[r.date,r.id,customerName(r.customerId),r.type,r.debit/100,r.credit/100,r.face/100]));break;
  }
 }
-document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b||b.disabled)return;e.preventDefault();if(b.dataset.action==='column-filter'){openFilter(b,b.dataset.table,Number(b.dataset.id));return}b.disabled=true;Promise.resolve(runAction(b.dataset.action,b.dataset.id||'')).catch(x=>notify(x.message,true)).finally(()=>{if(b.isConnected)b.disabled=false})});
+const pendingActions=new Set(['save-invoice','save-settings','confirm-void','confirm-import','confirm-restore','demo','export-all','export-page']);
+const inFlight=new Set();
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-action]');if(!b||b.disabled)return;
+ const action=b.dataset.action,id=b.dataset.id||'';
+ e.preventDefault();
+ if(dlg.contains(b)&&dialogPending)return;
+ if(action==='column-filter'){openFilter(b,b.dataset.table,Number(id));return}
+ if(action==='dialog-submit'){void submitDialog();return}
+ if(dlg.contains(b)&&pendingActions.has(action)){
+  void withDialogPending(b,()=>runAction(action,id)).catch(x=>notify(x.message,true));return
+ }
+ const operation=action+':'+id;
+ if(pendingActions.has(action)&&inFlight.has(operation))return;
+ if(pendingActions.has(action)){
+  inFlight.add(operation);
+  // Include equivalent controls (e.g. the two settings save buttons).
+  const copies=[...document.querySelectorAll('button[data-action]')].filter(c=>c.dataset.action===action&&(c.dataset.id||'')===id);
+  const restore=copies.map(showPending);
+  Promise.resolve(runAction(action,id)).catch(x=>notify(x.message,true)).finally(()=>{inFlight.delete(operation);restore.forEach(fn=>fn())});
+ }else{
+  b.disabled=true;
+  Promise.resolve(runAction(action,id)).catch(x=>notify(x.message,true)).finally(()=>{if(b.isConnected)b.disabled=false});
+ }
+});
+dlg.addEventListener('cancel',e=>{if(dialogPending)e.preventDefault()});
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='dialog-form')submitDialog()});
 document.addEventListener('input',e=>{if(e.target.id==='filter-search'){const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.filter-option').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q));return}if(e.target.id==='search'){query=e.target.value;offset=0;tableRegistry.clear();const start=e.target.selectionStart;$('#main').innerHTML=views[page]();const f=$('#search');f.focus({preventScroll:true});f.setSelectionRange(start,start)}});
 document.addEventListener('change',e=>{let t=e.target;if(filterMenu&&t.id==='filter-all'){filterMenu.selected=new Set(t.checked?filterMenu.values:[]);document.querySelectorAll('[data-filter-value]').forEach(x=>x.checked=t.checked);return}if(filterMenu&&t.dataset.filterValue!==undefined){const v=filterMenu.values[+t.dataset.filterValue];t.checked?filterMenu.selected.add(v):filterMenu.selected.delete(v);document.querySelector('#filter-all').checked=filterMenu.selected.size===filterMenu.values.length;return}if(t.id==='from'||t.id==='to'){if(!t.value)return;period[t.id]=t.value;if(period.from>period.to)period.from=period.to;offset=0;render()}else if(t.id==='statement-customer'){statementId=t.value;offset=0;render()}else if(t.id==='alert-days'){alertDays=Math.min(365,Math.max(0,Number(t.value)||0));render()}else if(page==='invoice'&&(t.dataset.line!==undefined||t.closest('#invoice-form'))){refresh();if(t.dataset.line!==undefined){let l=draft.lines[Number(t.dataset.line)],f=t.dataset.field;l[f]=f==='price'?money(t.value):Number(t.value)}else if(t.name==='discountRate'){draft.lines.forEach(l=>l.discountRate=draft.discountRate)}else if(t.name!=='taxRate'){return}render()}});

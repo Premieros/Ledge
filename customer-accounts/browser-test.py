@@ -130,6 +130,59 @@ def verify_mobile_scroll(browser,url,seed,engine):
     context.close()
     print(f'{engine}: mobile vertical/horizontal scrolling, drawer, filter and dialog passed')
 
+def verify_action_feedback(browser,url,engine):
+    context=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+    page=context.new_page()
+    page.goto(url)
+    page.get_by_role('button',name='بيانات تجريبية فارغة').tap()
+    expect(page.get_by_text('تم تجهيز عميل وصنف تجريبيين')).to_be_visible()
+    page.locator('.quick-new summary').tap()
+    page.get_by_role('button',name='فاتورة مبيعات',exact=True).tap()
+    page.locator('select[name=customerId]').select_option('DEMO-1')
+    page.locator('#barcode').fill('DEMO-100')
+    page.locator('#barcode').press('Enter')
+    button=page.locator('[data-action=save-invoice]')
+    button.scroll_into_view_if_needed()
+    if engine=='chromium':
+        cdp=context.new_cdp_session(page)
+        box=button.bounding_box()
+        cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':box['x']+box['width']/2,'y':box['y']+box['height']/2}]})
+        page.wait_for_function("document.querySelector('[data-action=save-invoice]').matches(':active')")
+        assert button.evaluate("e=>getComputedStyle(e).filter")!='none'
+        cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
+    # Hold the actual Web Lock to deterministically exercise busy UI, not fake a save.
+    page.evaluate("""async()=>{await new Promise(resolve=>navigator.locks.request('ledge-customer-accounts-v1',()=>new Promise(release=>{window.releaseTestLock=release;resolve()})))}""")
+    button.tap()
+    expect(button).to_be_disabled()
+    expect(button).to_have_attribute('aria-busy','true')
+    assert 'جاري التنفيذ' in button.evaluate("e=>getComputedStyle(e,'::after').content")
+    button.evaluate("e=>e.click()")
+    assert page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).invoices.length")==0
+    page.evaluate("window.releaseTestLock()")
+    expect(page.get_by_role('heading',name='أرشيف الفواتير')).to_be_visible()
+    state=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert len(state['invoices'])==1 and state['invoices'][0]['total']==12500
+    # Dialog submit via click or Enter shares a single operation; close is stable while saving.
+    page.locator('.quick-new summary').tap()
+    page.get_by_role('button',name='عميل جديد',exact=True).tap()
+    dialog=page.locator('#dialog')
+    dialog.locator('input[name=id]').fill('PENDING-1')
+    dialog.locator('input[name=name]').fill('Synthetic pending')
+    page.evaluate("""async()=>{await new Promise(resolve=>navigator.locks.request('ledge-customer-accounts-v1',()=>new Promise(release=>{window.releaseTestLock=release;resolve()})))}""")
+    dialog.locator('[data-action=dialog-submit]').tap()
+    expect(dialog).to_have_attribute('aria-busy','true')
+    expect(dialog.locator('header [data-action=close-dialog]')).to_be_disabled()
+    dialog.locator('#dialog-form').evaluate("f=>f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))")
+    page.keyboard.press('Escape')
+    expect(dialog).to_be_visible()
+    page.evaluate("window.releaseTestLock()")
+    expect(dialog).not_to_be_visible()
+    state2=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert state2['revision']==state['revision']+1 and sum(c['id']=='PENDING-1' for c in state2['customers'])==1
+    assert state2['invoices']==state['invoices']
+    context.close()
+    print(f'{engine}: pressed/busy state, single invoice, single dialog save and stable close passed')
+
 def main():
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self,*a,**kw):super().__init__(*a,directory=str(Path(__file__).resolve().parent),**kw)
@@ -278,8 +331,10 @@ def main():
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         assert not errors,errors
         verify_mobile_scroll(b,url,db,'chromium')
+        verify_action_feedback(b,url,'chromium')
         webkit=p.webkit.launch()
         verify_mobile_scroll(webkit,url,db,'webkit')
+        verify_action_feedback(webkit,url,'webkit')
         webkit.close()
         b.close()
     server.shutdown()
