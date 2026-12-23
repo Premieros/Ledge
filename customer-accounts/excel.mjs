@@ -1,4 +1,5 @@
 import {assertState,aging,alerts,summary,movements,customerBalance,invoiceBalance,chequeStatus,today,paymentAllocationAt,customerPaymentStatus} from './model.mjs';
+import {workspaceAlerts} from './modules/notifications.mjs';
 import {treasuryReport} from './modules/treasury.mjs';
 import {paymentPlansReport} from './modules/payment-plans.mjs';
 import {salesCollectionsReport} from './modules/reports.mjs';
@@ -36,7 +37,7 @@ export function reportSheets(db,asOf=today(),from='0001-01-01',{legacy=false}={}
  sheet('حركة العملاء',movementHeader,movementRows),
  sheet('أعمار الديون',['كود العميل','اسم العميل','رقم الفاتورة','تاريخ الفاتورة','تاريخ الاستحقاق','قيمة الفاتورة','محصل سابق / يدوي','المتبقي','أيام التأخير','شريحة التأخير','تحصيلات جديدة','إجمالي المحصل','قيمة المرتجعات'],ag),
  sheet('كشف حساب عميل',['كود العميل','اسم العميل','التاريخ','المستند','نوع الحركة','مدين','دائن','الرصيد','قيمة ورقة القبض','مرجع','ملاحظات'],statement,'كشوف كل العملاء'),
- sheet('تنبيهات السداد',['النوع','المستند','كود العميل','العميل','الاستحقاق','مبلغ المتابعة','الأيام','الحالة'],alerts(db,asOf,db.settings.alertDays).map(r=>[r.type,r.id,r.customerId,names(db,r.customerId),r.due,n(r.amount),r.days,status[r.state]||r.state])),
+ sheet('تنبيهات السداد',['النوع','المستند','كود العميل','العميل','الاستحقاق','مبلغ المتابعة','الأيام','الحالة'],(legacy?alerts(db,asOf,db.settings.alertDays):workspaceAlerts(db,asOf,db.settings.alertDays)).map(r=>[r.type,r.id,r.customerId,names(db,r.customerId),r.due,n(r.amount),r.days,status[r.state]||r.state])),
  sheet('سجل الحركات المجمع',movementHeader,movementRows),
  sheet('تعليمات',['البند','التفاصيل'],[['النسخة','تصدير كامل من النظام بصيغة XLSX بدون VBA. التقارير قيم محسوبة وقت التنزيل.'],['الاستعادة','هذه نسخة كاملة للقراءة والاستعادة في مساحة فارغة؛ لا تعدّل أوراقها. استخدم القالب الأصلي لتحديث البيانات.'],['الفترة','التقارير تحسب حتى '+asOf+'؛ سجلات المستندات تشمل كل التواريخ.'],['الحسابات','الشيك لا يخفض الدين إلا عند التحصيل؛ الارتداد بعد التحصيل يعيد الدين.']]),
  sheet('مرتجعات المبيعات',['رقم المرتجع','التاريخ','الفاتورة الأصلية','رقم البند','كمية المرتجع','الاعتماد','سبب / ملاحظات','الصنف','المتاح قبل المرتجع','سعر الوحدة','قيمة المرتجع شاملة الضريبة','الحالة','كود العميل','اسم العميل','الكمية الأصلية','الخصم المخصص','قبل الضريبة','نسبة الضريبة %','قيمة الضريبة','الكمية المرحلة','المبلغ المرحل','باركود'],returns),

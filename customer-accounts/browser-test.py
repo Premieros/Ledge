@@ -254,7 +254,7 @@ def verify_treasury_plans(browser,url,seed,tmp,engine):
     state=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
     cash,bank=[x['id'] for x in state['treasury']['accounts']]
     page.goto(url+'#receipts')
-    page.locator('[data-action=receipt]').click()
+    page.locator('#main [data-action=receipt]').click()
     page.locator('dialog select[name=invoiceId]').select_option('INV-001')
     page.locator('dialog input[name=amount]').fill('10')
     page.locator('dialog select[name=accountId]').select_option(cash)
@@ -302,6 +302,104 @@ def verify_treasury_plans(browser,url,seed,tmp,engine):
     assert restored['treasury']==state['treasury'] and restored['paymentPlans']==state['paymentPlans']
     blank.close();page.close()
     print(f'{engine}: treasury posting, transfer, reconciliation, promise and backup restoration passed')
+
+
+def verify_credit_admin(browser,url,seed,tmp,engine):
+    page=browser.new_page(viewport={'width':390,'height':844})
+    page.goto(url)
+    page.evaluate("seed=>localStorage.setItem('ledge-customer-accounts-v1',JSON.stringify(seed))",seed)
+    page.goto(url+'#administration');page.reload()
+    def choose_role(role):
+        page.locator('#main [data-action=local-operator]').click()
+        page.locator('dialog input[name=id]').fill('synthetic-operator')
+        page.locator('dialog select[name=role]').select_option(role)
+        page.locator('dialog [data-action=dialog-submit]').click()
+        expect(page.locator('dialog')).not_to_be_visible()
+    choose_role('viewer')
+    expect(page.locator('#main [data-action=period-close]')).to_be_disabled()
+    page.goto(url+'#invoice')
+    expect(page.locator('#main [data-action=save-invoice]')).to_be_disabled()
+    page.goto(url+'#administration');choose_role('owner')
+    page.goto(url+'#customers')
+    page.locator('#main [data-action=customer][data-id=C1]').click()
+    page.locator('dialog input[name=limit]').fill('160')
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('dialog')).not_to_be_visible()
+    page.goto(url+'#invoice')
+    page.locator('select[name=customerId]').select_option('C1')
+    page.locator('#barcode').fill('TEST-001');page.locator('#barcode').press('Enter')
+    page.locator('#main [data-action=save-invoice]').click()
+    expect(page.locator('#notice')).to_contain_text('حد الائتمان')
+    state=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert len(state['invoices'])==len(seed['invoices'])
+    page.goto(url+'#credit')
+    page.locator('#main [data-action=credit-adjust]').click()
+    page.locator('dialog select[name=customerId]').select_option('C1')
+    page.locator('dialog input[name=amount]').fill('5')
+    page.locator('dialog input[name=reason]').fill('Synthetic adjustment')
+    page.locator('dialog input[name=evidenceRef]').fill('SYN-EVIDENCE')
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('dialog')).not_to_be_visible()
+    page.locator('#main [data-action=credit-reverse]').click()
+    page.locator('dialog input[name=reason]').fill('Synthetic reverse')
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('dialog')).not_to_be_visible()
+    page.goto(url+'#administration')
+    page.locator('#main [data-action=period-close]').click()
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('dialog')).not_to_be_visible()
+    closed=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert len(closed['administration']['closes'])==1 and len(closed['adjustments'])==2
+    assert closed['administration']['closes'][0]['actor']['id']=='synthetic-operator'
+    page.goto(url+'#receipts')
+    page.locator('#main [data-action=receipt]').click()
+    page.locator('dialog select[name=invoiceId]').select_option('INV-001')
+    page.locator('dialog input[name=amount]').fill('5')
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('#notice')).to_contain_text('مغلقة')
+    rejected=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert rejected==closed
+    page.locator('dialog [data-action=close-dialog]').last.click()
+    page.goto(url+'#administration')
+    with page.expect_download() as download:page.locator('#main [data-action=export-all]').click()
+    target=Path(tmp)/('credit-admin-'+engine+'.xlsx');download.value.save_as(target)
+    complete=load_workbook(target,read_only=True,data_only=True)
+    for sheet in ['سجل تدقيق العمليات','الفترات المغلقة','تسويات العملاء']:assert sheet in complete.sheetnames
+    blank=browser.new_page();blank.goto(url)
+    with blank.expect_file_chooser() as chooser:blank.locator('header [data-action=open-import]').click()
+    chooser.value.set_files(target)
+    expect(blank.locator('dialog [data-action=confirm-restore]')).to_be_visible()
+    blank.locator('dialog [data-action=confirm-restore]').click()
+    expect(blank.locator('dialog')).not_to_be_visible()
+    restored=blank.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert restored['administration']==closed['administration'] and restored['adjustments']==closed['adjustments']
+    blank.close();page.close()
+    print(f'{engine}: local role, credit guard, adjustment reversal, close guard, and full restore passed')
+
+
+def verify_legacy_workbook(browser,url,seed,tmp):
+    page=browser.new_page();page.goto(url)
+    legacy=deepcopy(seed);legacy.pop('administration',None)
+    raw=page.evaluate("""async state=>{
+      const e=await import('/excel.mjs'),asOf='2026-12-23',from='0001-01-01';
+      const sheets=e.reportSheets(state,asOf,from,{legacy:true});
+      const norm=rows=>{const a=Array.from(rows||[],r=>{const x=Array.from(r||[],v=>v==null?'':v);while(x.length&&x.at(-1)==='')x.pop();return x});while(a.length&&!a.at(-1).length)a.pop();return a};
+      const rows=s=>{let a=Array.from({length:s.headerRow-1},(_,i)=>i===0?[s.title]:[]);a.push(s.headers,...s.rows);return a};
+      const sha=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(s)))).map(x=>x.toString(16).padStart(2,'0')).join('');
+      const snapshot=JSON.stringify(state),parts=[];for(let i=0;i<snapshot.length;i+=12000)parts.push(snapshot.slice(i,i+12000));
+      const backup={name:e.backupName,title:'نسخة كاملة للاستعادة · لا تعدّل هذه الورقة',headerRow:3,headers:['المفتاح','القيمة'],rows:[['schema','ledge-full-v1'],['asOf',asOf],['from',from],['sha256',await sha(snapshot)],['sheetsSha256',await sha(JSON.stringify(sheets.map(s=>[s.name,norm(rows(s))])))],...parts.map((p,i)=>['part '+(i+1),p])]};
+      return Array.from(e.makeWorkbook([...sheets,backup]));
+    }""",legacy)
+    target=Path(tmp)/'legacy-original-v1.xlsx';target.write_bytes(bytes(raw))
+    assert len(load_workbook(target,read_only=True).sheetnames)==20
+    with page.expect_file_chooser() as chooser:page.locator('header [data-action=open-import]').click()
+    chooser.value.set_files(target)
+    expect(page.locator('dialog [data-action=confirm-restore]')).to_be_visible()
+    page.locator('dialog [data-action=confirm-restore]').click()
+    expect(page.locator('dialog')).not_to_be_visible()
+    restored=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert {k:v for k,v in restored.items() if k!='revision'}=={k:v for k,v in legacy.items() if k!='revision'}
+    page.close();print('Legacy Excel v1 import preserved all historical records')
 
 def main():
     class Handler(SimpleHTTPRequestHandler):
@@ -454,11 +552,14 @@ def main():
         verify_action_feedback(b,url,'chromium')
         verify_multi_payment(b,url,db,tmp,'chromium')
         verify_treasury_plans(b,url,db,tmp,'chromium')
+        verify_credit_admin(b,url,db,tmp,'chromium')
+        verify_legacy_workbook(b,url,db,tmp)
         webkit=p.webkit.launch()
         verify_mobile_scroll(webkit,url,db,'webkit')
         verify_action_feedback(webkit,url,'webkit')
         verify_multi_payment(webkit,url,db,tmp,'webkit')
         verify_treasury_plans(webkit,url,db,tmp,'webkit')
+        verify_credit_admin(webkit,url,db,tmp,'webkit')
         webkit.close()
         b.close()
     server.shutdown()
