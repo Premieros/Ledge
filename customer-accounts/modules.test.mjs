@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFileSync} from 'node:child_process';
@@ -75,4 +75,22 @@ test('same-key storage upgrade fences the prior schema-1 writer and preserves fi
  assert.equal(f.storage.getItem(repo.key),raw);
  await assert.rejects(repo.transact(db.revision,d=>addReceipt(d,{id:'R2',invoiceId:'I',date:'2026-12-03',amount:100,method:'نقدي'})),/مغلقة/);
  assert.equal(f.storage.getItem(repo.key),raw);
+});
+
+test('static asset deployment preserves exact allowlist and Worker-first security headers',async()=>{
+ const dir=mkdtempSync(join(tmpdir(),'ledge-static-'));
+ try{
+  execFileSync(process.execPath,['customer-accounts/build-static-worker.mjs',dir]);
+  const manifest=JSON.parse(readFileSync(join(dir,'manifest.json'),'utf8'));
+  assert.equal(Object.keys(manifest).length,23);assert.ok(manifest['/modules/administration.mjs']);assert.ok(!manifest['/modules/administration.test.mjs']);
+  const {default:worker}=await import(pathToFileURL(join(dir,'worker.mjs')).href);
+  const env={ASSETS:{fetch:async req=>new Response(readFileSync(join(dir,'assets',new URL(req.url).pathname.slice(1))))}};
+  for(const path of ['/','/app.mjs','/modules/local-store.mjs','/fonts/cairo-arabic.woff2']){
+   const r=await worker.fetch(new Request('https://preview.test'+path),env);assert.equal(r.status,200);
+   assert.equal(r.headers.get('Cache-Control'),'no-store');assert.match(r.headers.get('Content-Security-Policy'),/connect-src 'none'/);
+   assert.deepEqual(Buffer.from(await r.arrayBuffer()),readFileSync(join(dir,'assets',path==='/'?'index.html':path.slice(1))));
+  }
+  assert.equal((await worker.fetch(new Request('https://preview.test/api/data'),env)).status,404);
+  assert.equal((await worker.fetch(new Request('https://preview.test/',{method:'POST'}),env)).status,405);
+ }finally{rmSync(dir,{recursive:true,force:true})}
 });
