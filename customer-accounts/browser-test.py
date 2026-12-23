@@ -39,13 +39,35 @@ def main():
         db=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
         assert [len(db[k]) for k in ['products','customers','invoices','receipts','cheques']]==[1,1,1,1,1]
         page.reload();expect(page.get_by_role('heading',name='لوحة المتابعة')).to_be_visible()
+        # The fixed frame must keep its dimensions across routes and the sidebar must
+        # expose every section without a More menu.
+        header=page.locator('.top').bounding_box()
+        assert round(header['height'])==56
+        assert round(page.locator('#side').bounding_box()['width'])==224
+        page.get_by_role('button',name='طي القائمة',exact=True).click()
+        assert round(page.locator('#side').bounding_box()['width'])==64
+        page.get_by_role('button',name='توسيع القائمة',exact=True).click()
+        page.get_by_role('button',name='البيانات الأساسية',exact=True).click()
+        expect(page.get_by_role('link',name='بيانات العملاء')).to_be_visible()
+        page.get_by_role('button',name='العمليات',exact=True).click()
+        expect(page.get_by_role('link',name='بيانات العملاء')).not_to_be_visible()
         page.get_by_role('link',name='أرشيف الفواتير').click()
+        after=page.locator('.top').bounding_box()
+        assert [round(header[k]) for k in ['x','y','width','height']]==[round(after[k]) for k in ['x','y','width','height']]
+        assert page.evaluate("document.fonts.check('14px Cairo')")
         page.get_by_role('button',name='عرض / طباعة').click()
         expect(page.get_by_role('button',name='طباعة A4')).to_be_visible()
         page.get_by_role('button',name='إغلاق',exact=True).first.click()
         page.close()
         page=b.new_page(viewport={'width':390,'height':844});page.on('pageerror',lambda e:errors.append(str(e)))
-        page.goto(url);page.get_by_role('button',name='بيانات تجريبية فارغة').click()
+        page.goto(url)
+        page.get_by_role('button',name='القائمة',exact=True).click()
+        expect(page.get_by_role('navigation',name='أقسام النظام')).to_be_visible()
+        page.get_by_role('button',name='المتابعة والتقارير',exact=True).click()
+        expect(page.get_by_role('link',name='كشف حساب عميل')).to_be_visible()
+        page.get_by_role('button',name='إغلاق القائمة',exact=True).first.click()
+        expect(page.get_by_role('navigation',name='أقسام النظام')).not_to_be_visible()
+        page.get_by_role('button',name='بيانات تجريبية فارغة').click()
         expect(page.get_by_text('تم تجهيز عميل وصنف تجريبيين')).to_be_visible()
         page.get_by_role('button',name='＋ فاتورة').click()
         expect(page.get_by_role('heading',name='فاتورة مبيعات جديدة')).to_be_visible()

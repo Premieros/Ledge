@@ -8,3 +8,6 @@ Run `python3 -m http.server 8000` from repository root; open `http://localhost:8
 - Cheque receipt is a non-financial tracking entry; clearing reduces receivables; a bounce after clearing restores receivables exactly once. This matches the supplied workbook, not PremierOS instrument-at-receipt policy.
 - Browser local storage; same-origin Web Locks serialize writes, revision conflicts refuse stale operations. The preview does not have user accounts, a central database, audit identity, multi-device sync or automated backups. Use synthetic data or import a copy, retain original workbook, and download backups. This is not an approved multi-user accounting ledger.
 - Cloud Worker serves code only, blocks all POST/upload requests, and sends a no-connect CSP. Actual workbook is imported by browser only and never added to Git or hosted.
+
+## Premier workspace visual parity
+Uses the PremierOS copper/neutral palette, Cairo typography (OFL font resources from Ledge ERP branch), 56px fixed header, 224px/64px floating sidebar, grouped navigation and compact tables. The Ledge name is retained; accounting model and workbook import contracts remain unchanged. Browser tests check frame dimensions, navigation collapse, mobile menu, import and invoice behavior.
