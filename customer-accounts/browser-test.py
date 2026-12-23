@@ -1,5 +1,7 @@
 """Synthetic workbook/browser tests; no private data, no hosted writes."""
 from pathlib import Path
+from copy import deepcopy
+import json
 from tempfile import TemporaryDirectory
 from threading import Thread
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
@@ -17,6 +19,116 @@ def make_workbook(path):
     r=w.create_sheet('التحصيلات');r.append([]);r.append([]);r.append(['id']);r.append(['REC-001','2026-12-01','INV-001','C1','Synthetic customer','نقدي',50,'','مرحّل',50])
     q=w.create_sheet('الشيكات');q.append([]);q.append([]);q.append(['id']);q.append(['CHQ-001','2026-12-01','INV-001','C1','Synthetic customer','0001','Test bank',25,'2026-12-10','مستلم',None,None,'صالح',0])
     w.save(path)
+
+def verify_mobile_scroll(browser,url,seed,engine):
+    # Real app, separate browser context and synthetic storage only.
+    state=deepcopy(seed)
+    state['products'] += [{'id':f'SCROLL-{i:02d}','name':f'Synthetic wide product name {i:02d}','price':12345,'active':True} for i in range(25)]
+    context=browser.new_context(viewport={'width':390,'height':600},is_mobile=True,has_touch=True)
+    context.add_init_script("localStorage.setItem('ledge-customer-accounts-v1',"+json.dumps(json.dumps(state,ensure_ascii=False))+")")
+    page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    # Same frame across real routes, narrow phones, tablets and both orientations.
+    for width,height in [(320,568),(390,844),(430,932),(768,1024),(1024,768),(844,390)]:
+        page.set_viewport_size({'width':width,'height':height})
+        frame=None
+        for route in ['dashboard','products','settings']:
+            page.goto(url+'#'+route)
+            expect(page.locator('#workspace-title')).to_be_visible()
+            header=page.locator('.top').bounding_box()
+            assert round(header['height'])==56, (engine,width,height,header)
+            current=[round(header[k]) for k in ['x','y','width','height']]
+            if frame is not None: assert frame==current,(engine,width,height,route,frame,current)
+            frame=current
+            assert header['x']>=0 and header['x']+header['width']<=width+1, (engine,width,header)
+            assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),(engine,width,height,route)
+            main=page.locator('#main').bounding_box()
+            assert main['x']>=-1 and main['x']+main['width']<=width+1, (engine,width,main)
+    page.set_viewport_size({'width':390,'height':600})
+    page.goto(url+'#products')
+    table=page.locator('#main .table-wrap').first
+    expect(table.locator('tbody tr')).to_have_count(20)
+    assert table.evaluate('e=>e.scrollHeight-e.clientHeight')<=1, 'table creates a second vertical scroll surface'
+    assert table.evaluate('e=>e.scrollWidth-e.clientWidth')>80, 'horizontal overflow fixture is missing'
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+    page.evaluate("window.scrollTo({top:Math.max(0,document.querySelector('#main .table-wrap').getBoundingClientRect().top+scrollY-160),behavior:'instant'})")
+    if engine=='chromium':
+        cdp=context.new_cdp_session(page)
+        def swipe(x1,y1,x2,y2):
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':x1,'y':y1}]})
+            for i in range(1,13):
+                cdp.send('Input.dispatchTouchEvent',{'type':'touchMove','touchPoints':[{'x':x1+(x2-x1)*i/12,'y':y1+(y2-y1)*i/12}]})
+                page.wait_for_timeout(20)
+            cdp.send('Input.dispatchTouchEvent',{'type':'touchEnd','touchPoints':[]})
+        before=page.evaluate('scrollY')
+        swipe(190,490,190,230)
+        page.wait_for_function('(start)=>scrollY>start+50',arg=before)
+        page.wait_for_timeout(500)
+        down=page.evaluate('scrollY')
+        swipe(190,230,190,490)
+        page.wait_for_function('(start)=>scrollY<start-50',arg=down)
+        page.wait_for_timeout(400)
+        assert table.evaluate('e=>e.scrollTop')==0
+        page.evaluate("window.scrollTo({top:Math.max(0,document.querySelector('#main .table-wrap').getBoundingClientRect().top+scrollY-120),behavior:'instant'})")
+        table.evaluate('e=>e.scrollLeft=0')
+        swipe(70,320,320,320)
+        page.wait_for_timeout(300)
+        if abs(table.evaluate('e=>e.scrollLeft'))<25:
+            swipe(320,320,70,320)
+        page.wait_for_function("Math.abs(document.querySelector('#main .table-wrap').scrollLeft)>25")
+    else:
+        # Supported WebKit layout/scroll mechanics; no claim of native iPhone touch.
+        table.locator('tbody tr').last.scroll_into_view_if_needed()
+        assert page.evaluate('scrollY')>300
+        assert table.evaluate('e=>e.scrollTop')==0
+        table.evaluate('e=>e.scrollLeft= -e.scrollWidth')
+        assert abs(table.evaluate('e=>e.scrollLeft'))>25
+    # Drawer owns its scroll, releases document scrolling when closed.
+    page.get_by_role('button',name='القائمة',exact=True).click()
+    expect(page.locator('html')).to_have_class('overlay-scroll-lock')
+    page.get_by_role('button',name='المتابعة والتقارير',exact=True).click()
+    expect(page.get_by_role('navigation',name='أقسام النظام')).to_be_visible()
+    expect(page.locator('html')).to_have_class('overlay-scroll-lock')
+    page.get_by_role('button',name='إغلاق القائمة',exact=True).first.click()
+    expect(page.locator('html')).not_to_have_class('overlay-scroll-lock')
+    page.evaluate("window.scrollTo({top:0,behavior:'instant'})")
+    page.wait_for_function('scrollY<2')
+    # Filter opens without stealing input focus or forcing keyboard; it stays within a shortened viewport.
+    table.evaluate('e=>e.scrollLeft=0')
+    page.get_by_role('button',name='فلتر الباركود',exact=True).click()
+    popup=page.locator('#column-popover')
+    expect(popup).to_be_visible()
+    assert page.evaluate("document.activeElement?.id!=='filter-search'")
+    page.set_viewport_size({'width':390,'height':480})
+    box=popup.bounding_box()
+    assert box['y']>=0 and box['y']+box['height']<=481,box
+    page.get_by_label('بحث في القيم').fill('SCROLL-24')
+    expect(popup.get_by_text('SCROLL-24',exact=True)).to_be_visible()
+    page.get_by_role('button',name='إغلاق الفلتر',exact=True).click()
+    # Long form dialog: the body can scroll independently while the header and footer remain accessible.
+    page.locator('.quick-new summary').click()
+    page.get_by_role('button',name='عميل جديد',exact=True).click()
+    dialog=page.locator('#dialog')
+    section=dialog.locator(':scope > section')
+    expect(dialog).to_be_visible()
+    expect(page.locator('html')).to_have_class('overlay-scroll-lock')
+    assert section.evaluate('e=>e.scrollHeight-e.clientHeight')>80
+    if engine=='chromium':
+        b=section.bounding_box()
+        swipe(round(b['x']+b['width']/2),round(b['y']+b['height']-15),round(b['x']+b['width']/2),round(b['y']+20))
+        page.wait_for_function("document.querySelector('#dialog > section').scrollTop>40")
+    else:
+        section.evaluate('e=>e.scrollTop=e.scrollHeight')
+        assert section.evaluate('e=>e.scrollTop')>40
+    expect(dialog.locator('header [data-action=close-dialog]')).to_be_in_viewport()
+    expect(dialog.locator('footer [data-action=close-dialog]')).to_be_in_viewport()
+    dialog.locator('header [data-action=close-dialog]').click()
+    expect(dialog).not_to_be_visible()
+    expect(page.locator('html')).not_to_have_class('overlay-scroll-lock')
+    # Leave the exact synthetic ledger intact; UI-only interactions make no financial writes.
+    assert page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")==state
+    assert not errors, errors
+    context.close()
+    print(f'{engine}: mobile vertical/horizontal scrolling, drawer, filter and dialog passed')
 
 def main():
     class Handler(SimpleHTTPRequestHandler):
@@ -165,6 +277,10 @@ def main():
         assert page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).invoices[0].total")==100000
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth+1")
         assert not errors,errors
+        verify_mobile_scroll(b,url,db,'chromium')
+        webkit=p.webkit.launch()
+        verify_mobile_scroll(webkit,url,db,'webkit')
+        webkit.close()
         b.close()
     server.shutdown()
 if __name__=='__main__':main()

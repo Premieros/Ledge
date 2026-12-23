@@ -5,7 +5,7 @@ const app=document.querySelector('#app'),dlg=document.querySelector('#dialog'),n
 const key='ledge-customer-accounts-v1';
 const read=()=>{let raw=localStorage.getItem(key);return raw?assertState(JSON.parse(raw)):empty()};
 let db,broken=false;try{db=read()}catch{db=empty();broken=true}
-let page='dashboard',query='',offset=0,sidebarCompact=false,mobileOpen=false,activeGroup='',period={from:today().slice(0,7)+'-01',to:today()},statementId='',alertDays=db.settings.alertDays,draft=null,imported=null,toastTimer;
+let page='dashboard',query='',offset=0,sidebarCompact=false,mobileOpen=false,activeGroup='',renderedPage='',period={from:today().slice(0,7)+'-01',to:today()},statementId='',alertDays=db.settings.alertDays,draft=null,imported=null,toastTimer;
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const fmt=x=>new Intl.NumberFormat('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}).format(Number(x||0)/100)+' ج.م';
 const qty=x=>new Intl.NumberFormat('en-US',{maximumFractionDigits:4}).format(Number(x||0));
@@ -68,6 +68,26 @@ async function mutate(fn,message){
  })}catch(e){notify(e.message||'تعذر الحفظ',true);return false}
 }
 window.addEventListener('storage',e=>{if(e.key===key){try{if(!dlg.open&&page!=='invoice'){db=read();render()}else notify('تغيرت البيانات في نافذة أخرى؛ راجع الحفظ قبل المتابعة.',true)}catch{broken=true}}});
+const phoneLayout=()=>matchMedia('(max-width:1023px)').matches;
+function syncViewport(){
+ const vv=window.visualViewport,root=document.documentElement;
+ root.style.setProperty('--overlay-height',Math.round(vv?.height||innerHeight)+'px');
+ root.style.setProperty('--overlay-top',Math.round(vv?.offsetTop||0)+'px');
+}
+function syncScrollLock(){
+ document.documentElement.classList.toggle('overlay-scroll-lock',(mobileOpen&&phoneLayout())||dlg.open);
+ syncViewport();
+}
+function setMobileOpen(open){
+ mobileOpen=Boolean(open)&&phoneLayout();
+ $('#side')?.classList.toggle('open',mobileOpen);
+ $('.sidebar-backdrop')?.classList.toggle('visible',mobileOpen);
+ $('.mobile-menu')?.setAttribute('aria-expanded',String(mobileOpen));
+ syncScrollLock();
+}
+function focusBarcode(keep=false){
+ const b=$('#barcode');if(keep||!phoneLayout())b?.focus({preventScroll:true});
+}
 function go(p){if(p!==page){if(page==='invoice'&&draft)refresh();page=p;query='';offset=0;activeGroup=groupFor(p)}mobileOpen=false;location.hash=p;render()}
 const premierLogo=()=>`<span class="brand-icon"><svg viewBox="0 0 100 100" fill="none" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M20 69V27C20 11.54 32.54 0 48 0H65C80.46 0 93 12.54 93 28V36C93 51.46 80.46 64 65 64H50C44.48 64 40 68.48 40 74V79C40 84.52 35.52 89 30 89C24.48 89 20 84.52 20 79V69ZM40 27V59C43.89 50.46 52.5 45 62 45H65C69.97 45 74 40.97 74 36V28C74 23.03 69.97 19 65 19H48C43.58 19 40 22.58 40 27Z"/><circle cx="84" cy="77" r="9" fill="currentColor" opacity=".85"/></svg></span><span class="brand-name">premier<span>.</span>os</span>`;
 function shell(){app.innerHTML=`<div class="shell ${sidebarCompact?'compact':''}"><aside id="side" class="${mobileOpen?'open':''}"><div class="sidebar-mobile-title"><b>حسابات العملاء</b><button type="button" data-action="menu" aria-label="إغلاق القائمة">${icon('close')}</button></div><nav aria-label="أقسام النظام">${navLink(nav[0])}${navGroups.map(navSection).join('')}</nav><div class="side-foot"><button class="sidebar-settings" data-action="navigate" data-id="settings" title="إعدادات النظام" aria-label="إعدادات النظام"><span class="nav-icon">${icon('settings')}</span><span class="nav-label">إعدادات النظام</span></button><div class="local-indicator"><i></i><span class="nav-label">مساحة تشغيل محلية</span></div><button type="button" class="sidebar-collapse" title="${sidebarCompact?'توسيع القائمة':'طي القائمة'}" aria-label="${sidebarCompact?'توسيع القائمة':'طي القائمة'}" data-action="sidebar-collapse"><span class="nav-icon">${icon('collapse')}</span><span class="nav-label">${sidebarCompact?'توسيع القائمة':'طي القائمة'}</span></button></div></aside><button class="sidebar-backdrop ${mobileOpen?'visible':''}" data-action="menu" aria-label="إغلاق القائمة" type="button"></button><div class="workspace"><header class="top"><div class="top-leading"><button class="mobile-menu icon-button" aria-label="القائمة" data-action="menu" aria-expanded="${mobileOpen}">${icon('menu')}</button><a class="brand" href="#dashboard" aria-label="Premier">${premierLogo()}</a></div><h1 class="workspace-title workspace-heading" id="workspace-title">${esc(nav.find(n=>n[0]===page)?.[1]||'لوحة المتابعة')}</h1><div class="top-actions"><span class="status"><i></i> محلي · هذا المتصفح</span>${btn(icon('upload')+'<span>استيراد Excel</span>','open-import')}${notificationBell()}<details class="quick-new"><summary class="primary" aria-label="جديد">${icon('plus')} جديد</summary><div class="quick-popover">${btn('فاتورة مبيعات','new-invoice')}${btn('عميل جديد','customer')}${btn('إيصال قبض','receipt')}${btn('شيك وارد','cheque')}${btn('مرتجع مبيعات','return')}</div></details></div></header><main id="main"></main></div></div>`}
@@ -92,7 +112,20 @@ function openFilter(anchor,id,col){
  const state=columnStates.get(id)||{filters:{},sort:null},values=[...new Set(data.rows.map(r=>cellText(r[col])))].sort(comparable),selected=new Set(state.filters[col]||values);
  const el=document.createElement('div');el.id='column-popover';el.setAttribute('role','dialog');el.setAttribute('aria-label','فلتر '+data.headers[col]);el.className='column-popover';
  el.innerHTML=`<div class="filter-head"><strong>${esc(data.headers[col])}</strong><button data-action="close-column-filter" aria-label="إغلاق الفلتر">×</button></div><div class="filter-sort"><button data-action="sort-column" data-id="1">ترتيب تصاعدي ↑</button><button data-action="sort-column" data-id="-1">ترتيب تنازلي ↓</button></div><input type="search" id="filter-search" placeholder="بحث في القيم" aria-label="بحث في القيم"><div class="filter-values"><label><input type="checkbox" id="filter-all" ${selected.size===values.length?'checked':''}> تحديد الكل</label>${values.map((v,i)=>`<label class="filter-option"><input type="checkbox" data-filter-value="${i}" ${selected.has(v)?'checked':''}> <span>${esc(v||'(فارغ)')}</span></label>`).join('')}</div><div class="row filter-footer"><button class="primary" data-action="apply-column-filter">تطبيق</button><button data-action="reset-column-filter">إزالة الفلتر</button></div>`;
- document.body.append(el);filterMenu={id,col,values,selected};const r=anchor.getBoundingClientRect();el.style.left=Math.max(8,Math.min(innerWidth-268,r.right-260))+'px';el.style.top=Math.min(r.bottom+4,Math.max(8,innerHeight-355))+'px';el.querySelector('input[type=search]').focus();
+ document.body.append(el);filterMenu={id,col,values,selected,anchor};positionFilter();
+ // Do not summon the iPhone keyboard until the operator actually taps search.
+ if(!phoneLayout())el.querySelector('input[type=search]').focus({preventScroll:true});
+}
+function positionFilter(){
+ const el=$('#column-popover'),anchor=filterMenu?.anchor;
+ if(!el||!anchor?.isConnected)return;
+ const vv=window.visualViewport, left=vv?.offsetLeft||0, top=vv?.offsetTop||0, width=vv?.width||innerWidth, height=vv?.height||innerHeight;
+ const r=anchor.getBoundingClientRect();
+ el.style.maxHeight=Math.max(80,height-16)+'px';
+ const w=el.offsetWidth,h=el.offsetHeight;
+ el.style.left=Math.max(left+8,Math.min(left+width-w-8,r.right-w))+'px';
+ const preferred=r.bottom+h+4<=top+height-8?r.bottom+4:r.top-h-4;
+ el.style.top=Math.max(top+8,Math.min(top+height-h-8,preferred))+'px';
 }
 function changeFilter(mode,dir){if(!filterMenu)return;const {id,col,values,selected}=filterMenu,state=columnStates.get(id)||{filters:{},sort:null};if(mode==='apply'){if(selected.size===values.length)delete state.filters[col];else state.filters[col]=[...selected]}else if(mode==='reset'){delete state.filters[col];if(state.sort?.col===col)state.sort=null}else if(mode==='sort')state.sort={col,dir};columnStates.set(id,state);closeFilter();offset=0;render()}
 
@@ -121,9 +154,19 @@ function movementPage(){const rows=movements(db,null,period.to).filter(r=>r.date
 function settings(){const x=db.settings;return head('إعدادات النظام','بيانات المنشأة والفواتير والتنبيهات',btn('حفظ الإعدادات','save-settings','','primary'))+`<section class="panel"><div class="panel-heading"><h2>بيانات المنشأة</h2></div><form id="settings-form" class="form settings-form">${field('اسم المنشأة','name',x.name,'text','required maxlength="100"')}${field('الهاتف','phone',x.phone||'','text','maxlength="48"')}${field('العنوان','address',x.address||'','text','maxlength="240"')}${field('السجل التجاري','commercialRegistration',x.commercialRegistration||'','text','maxlength="48"')}${field('الرقم الضريبي','taxRegistration',x.taxRegistration||'','text','maxlength="48"')}${field('العملة','currency','جنيه مصري (EGP)','text','readonly')}<h2 class="span3">إعدادات الفواتير والتنبيهات</h2>${field('ضريبة افتراضية %','taxDefault',x.taxDefault||0,'number','min="0" max="100" step="0.01" required')}${field('خصم افتراضي %','discountDefault',x.discountDefault||0,'number','min="0" max="100" step="0.01" required')}${field('مدة الاستحقاق الافتراضية (يوم)','dueDays',x.dueDays||0,'number','min="0" max="3650" required')}${field('مهلة تنبيه السداد (يوم)','alertDays',x.alertDays??7,'number','min="0" max="365" required')}</form><div class="row" style="margin-top:14px">${btn('حفظ الإعدادات','save-settings','','primary')}</div></section><section class="panel"><h2>بيانات النظام</h2><p class="muted">يمكن تحديث الملف أو تنزيل نسخة كاملة للاحتفاظ بها. لا توجد مزامنة بين أجهزة متعددة في هذه المعاينة.</p>${btn('استيراد وتحديث البيانات','navigate','imports')}${btn('تنزيل Excel كامل','export-all','','primary')} ${btn('تنزيل نسخة JSON','backup')}</section>`}
 function importPage(){return head('استيراد وتحديث البيانات','استيراد الشيت الأول أو تحديث نفس السجل من نسخة Excel جديدة')+`<section class="panel"><h2>استيراد أو تحديث ملف Excel</h2><p>اختر ملف XLSM أو XLSX من نفس القالب. تُطابق الأصناف بالكود والعملاء بكود العميل والمستندات بأرقامها المحفوظة. تضاف البيانات الجديدة وتُراجع تغييرات السجلات، ولا تُحذف الحركات القديمة أو تتكرر.</p><div class="hint">إذا اختلفت قيمة مستند مالي محفوظ تُعرض لك المشكلة قبل الحفظ. يتم رفض التحديث المتعارض بالكامل.</div>${btn('اختيار ملف / تحديث البيانات','open-import','','primary')}</section><section class="panel"><h2>النسخ الاحتياطي</h2><p>نزّل Excel كامل بكل الأوراق والسجلات والإعدادات أو نسخة JSON احتياطية. يمكن استعادة النسخة الكاملة في مساحة فارغة. لتحديث البيانات استخدم القالب الأصلي.</p>${btn('تنزيل Excel كامل','export-all','','primary')} ${btn('تنزيل نسخة JSON','backup')} ${btn('استعادة نسخة JSON','restore')}</section><section class="panel"><h2>بيئة العمل</h2><p>البيانات محلية على المتصفح فقط.</p>${btn('بيانات تجريبية','demo')}</section>`}
 const views={dashboard,customers,products,invoice:invoiceForm,invoices,receipts,cheques,returns,statement,aging:agePage,alerts:alertPage,movements:movementPage,settings,imports:importPage};
-function render(){closeFilter();tableRegistry.clear();calculateNotifications();shell();$('#main').innerHTML=(broken?'<div class="error">تعذرت قراءة التخزين المحلي. ملفك الأصلي لم يتغير.</div>':'')+(views[page]||dashboard)();document.title=nav.find(n=>n[0]===page)?.[1]+' · Ledge';checkFloating()}
+function render(){
+ const same=renderedPage===page, y=scrollY, sideTop=$('#side nav')?.scrollTop||0;
+ const tableOffsets=same?[...document.querySelectorAll('#main .table-wrap')].map(el=>el.scrollLeft):[];
+ closeFilter();tableRegistry.clear();calculateNotifications();shell();
+ $('#main').innerHTML=(broken?'<div class="error">تعذرت قراءة التخزين المحلي. ملفك الأصلي لم يتغير.</div>':'')+(views[page]||dashboard)();
+ syncScrollLock();
+ if(mobileOpen&&$('#side nav'))$('#side nav').scrollTop=sideTop;
+ if(same)document.querySelectorAll('#main .table-wrap').forEach((el,i)=>{if(i<tableOffsets.length)el.scrollLeft=tableOffsets[i]});
+ window.scrollTo({top:same?y:0,behavior:'instant'});
+ renderedPage=page;document.title=nav.find(n=>n[0]===page)?.[1]+' · Ledge';checkFloating()
+}
 function refresh(){if(page==='invoice'){const f=$('#invoice-form');if(f){for(const n of ['customerId','date','due','taxRate','discountRate'])draft[n]=['taxRate','discountRate'].includes(n)?Number(f.elements[n].value):f.elements[n].value;draft.notes=$('#invoice-notes').value}}}
-function dialog(title,html,submit='حفظ',handler=null){dlg.innerHTML=`<header><h2>${title}</h2><button type="button" data-action="close-dialog" aria-label="إغلاق">×</button></header><section>${handler?`<form id="dialog-form" class="form">${html}</form>`:html}</section><footer>${handler?btn(submit,'dialog-submit','','primary'):''}${btn('إغلاق','close-dialog')}</footer>`;dlg.dataset.handler='';dlg._handler=handler;if(!dlg.open)dlg.showModal()}
+function dialog(title,html,submit='حفظ',handler=null){dlg.innerHTML=`<header><h2>${title}</h2><button type="button" data-action="close-dialog" aria-label="إغلاق">×</button></header><section>${handler?`<form id="dialog-form" class="form">${html}</form>`:html}</section><footer>${handler?btn(submit,'dialog-submit','','primary'):''}${btn('إغلاق','close-dialog')}</footer>`;dlg.dataset.handler='';dlg._handler=handler;if(!dlg.open)dlg.showModal();dlg.querySelector(':scope > section').scrollTop=0;syncScrollLock()}
 const formData=()=>Object.fromEntries(new FormData($('#dialog-form',dlg)));
 async function submitDialog(){const f=$('#dialog-form',dlg);if(!f?.reportValidity())return;try{await dlg._handler(formData())}catch(e){notify(e.message,true)}}
 function printInvoice(i,version=false){dialog('فاتورة '+esc(i.id),`<div class="invoice-print"><div class="row"><h1>${esc(db.settings.name)} | فاتورة مبيعات</h1><strong>${esc(i.id)}</strong></div><p>${esc(db.settings.address||"")}${db.settings.phone?" · "+esc(db.settings.phone):""}${db.settings.taxRegistration?" · ضريبي: "+esc(db.settings.taxRegistration):""}${db.settings.commercialRegistration?" · تجاري: "+esc(db.settings.commercialRegistration):""}</p><div class="row"><p>العميل: ${esc(i.customerName)}</p><p>التاريخ: ${i.date}</p><p>الاستحقاق: ${i.due}</p></div>${i.status==='void'||version?'<div class="hint warning">نسخة تاريخية / ملغاة</div>':''}<table><thead><tr><th>الباركود</th><th>الصنف</th><th>الكمية</th><th>السعر</th><th>الخصم</th><th>الإجمالي</th></tr></thead><tbody>${i.lines.map(l=>`<tr><td>${esc(l.productId)}</td><td>${esc(l.name)}</td><td>${qty(l.qty)}</td><td>${fmt(l.price)}</td><td>${fmt(l.discount)}</td><td>${fmt(l.net)}</td></tr>`).join('')}</tbody></table><div class="sum"><div><small>قبل الضريبة</small><strong>${fmt(i.net)}</strong></div><div><small>الضريبة</small><strong>${fmt(i.tax)}</strong></div><div><small>الصافي</small><strong>${fmt(i.total)}</strong></div></div><p>${esc(i.notes)}</p></div><div class="row no-print">${btn('طباعة A4','print','','primary')}</div>`)}
@@ -189,14 +232,14 @@ function openBulkInvoice(){
   try{
    const result=bulkInvoiceLines(db.products,draft.lines,f.codes,f.quantities,draft.discountRate);
    draft.lines=result.lines;
-   dlg.close();render();notify('تمت إضافة '+result.count+' صنف من '+result.rows+' سطر. راجع الكميات قبل الحفظ.');$('#barcode').focus();
+   dlg.close();render();notify('تمت إضافة '+result.count+' صنف من '+result.rows+' سطر. راجع الكميات قبل الحفظ.');focusBarcode();
   }catch(e){error.textContent=e.message;error.hidden=false;}
  });
 }
-async function addBarcode(){refresh();const q=$('#barcode').value.trim();const found=db.products.filter(p=>p.active&&(p.id===q||p.name===q));if(found.length!==1){notify('الباركود أو اسم الصنف غير محدد',true);return}const p=found[0];let l=draft.lines.find(l=>l.productId===p.id);if(l)l.qty++;else draft.lines.push({productId:p.id,name:p.name,price:p.price,qty:1,discountRate:draft.discountRate});render();$('#barcode').focus()}
+async function addBarcode(){refresh();const q=$('#barcode').value.trim();const found=db.products.filter(p=>p.active&&(p.id===q||p.name===q));if(found.length!==1){notify('الباركود أو اسم الصنف غير محدد',true);return}const p=found[0];let l=draft.lines.find(l=>l.productId===p.id);if(l)l.qty++;else draft.lines.push({productId:p.id,name:p.name,price:p.price,qty:1,discountRate:draft.discountRate});render();focusBarcode(true)}
 async function runAction(action,id){
  switch(action){
- case 'menu':mobileOpen=!mobileOpen;$('#side').classList.toggle('open',mobileOpen);$('.sidebar-backdrop').classList.toggle('visible',mobileOpen);$('.mobile-menu')?.setAttribute('aria-expanded',String(mobileOpen));break;
+ case 'menu':setMobileOpen(!mobileOpen);break;
  case 'toggle-group':if(page==='invoice'&&draft)refresh();if(sidebarCompact){sidebarCompact=false;try{localStorage.setItem('ledge-customer-sidebar','expanded')}catch{}}activeGroup=activeGroup===id?'':id;render();break;
  case 'sidebar-collapse':if(page==='invoice'&&draft)refresh();sidebarCompact=!sidebarCompact;try{localStorage.setItem('ledge-customer-sidebar',sidebarCompact?'compact':'expanded')}catch{}render();break;
  case 'navigate':go(id);break;
@@ -244,10 +287,14 @@ async function runAction(action,id){
 }
 document.addEventListener('click',e=>{const b=e.target.closest('[data-action]');if(!b||b.disabled)return;e.preventDefault();if(b.dataset.action==='column-filter'){openFilter(b,b.dataset.table,Number(b.dataset.id));return}b.disabled=true;Promise.resolve(runAction(b.dataset.action,b.dataset.id||'')).catch(x=>notify(x.message,true)).finally(()=>{if(b.isConnected)b.disabled=false})});
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='dialog-form')submitDialog()});
-document.addEventListener('input',e=>{if(e.target.id==='filter-search'){const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.filter-option').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q));return}if(e.target.id==='search'){query=e.target.value;offset=0;tableRegistry.clear();const start=e.target.selectionStart;$('#main').innerHTML=views[page]();const f=$('#search');f.focus();f.setSelectionRange(start,start)}});
+document.addEventListener('input',e=>{if(e.target.id==='filter-search'){const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.filter-option').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q));return}if(e.target.id==='search'){query=e.target.value;offset=0;tableRegistry.clear();const start=e.target.selectionStart;$('#main').innerHTML=views[page]();const f=$('#search');f.focus({preventScroll:true});f.setSelectionRange(start,start)}});
 document.addEventListener('change',e=>{let t=e.target;if(filterMenu&&t.id==='filter-all'){filterMenu.selected=new Set(t.checked?filterMenu.values:[]);document.querySelectorAll('[data-filter-value]').forEach(x=>x.checked=t.checked);return}if(filterMenu&&t.dataset.filterValue!==undefined){const v=filterMenu.values[+t.dataset.filterValue];t.checked?filterMenu.selected.add(v):filterMenu.selected.delete(v);document.querySelector('#filter-all').checked=filterMenu.selected.size===filterMenu.values.length;return}if(t.id==='from'||t.id==='to'){if(!t.value)return;period[t.id]=t.value;if(period.from>period.to)period.from=period.to;offset=0;render()}else if(t.id==='statement-customer'){statementId=t.value;offset=0;render()}else if(t.id==='alert-days'){alertDays=Math.min(365,Math.max(0,Number(t.value)||0));render()}else if(page==='invoice'&&(t.dataset.line!==undefined||t.closest('#invoice-form'))){refresh();if(t.dataset.line!==undefined){let l=draft.lines[Number(t.dataset.line)],f=t.dataset.field;l[f]=f==='price'?money(t.value):Number(t.value)}else if(t.name==='discountRate'){draft.lines.forEach(l=>l.discountRate=draft.discountRate)}else if(t.name!=='taxRate'){return}render()}});
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&filterMenu){closeFilter();return}if(e.target.id==='barcode'&&e.key==='Enter'){e.preventDefault();addBarcode()}});
-document.addEventListener('pointerdown',e=>{if(!e.target.closest('.notification-menu')){const menu=$('.notification-menu');if(menu)menu.open=false}if(filterMenu&&!e.target.closest('#column-popover')&&!e.target.closest('.column-filter'))closeFilter()});window.addEventListener('resize',closeFilter);document.addEventListener('scroll',e=>{if(filterMenu&&!e.target.closest?.('#column-popover'))closeFilter()},true);
+document.addEventListener('pointerdown',e=>{if(!e.target.closest('.notification-menu')){const menu=$('.notification-menu');if(menu)menu.open=false}if(filterMenu&&!e.target.closest('#column-popover')&&!e.target.closest('.column-filter'))closeFilter()});window.addEventListener('resize',()=>{if(mobileOpen&&!phoneLayout())setMobileOpen(false);syncViewport();if(phoneLayout())positionFilter();else closeFilter()});
+window.visualViewport?.addEventListener('resize',()=>{syncViewport();positionFilter()});
+window.visualViewport?.addEventListener('scroll',()=>{syncViewport();positionFilter()});
+dlg.addEventListener('close',syncScrollLock);
+document.addEventListener('scroll',e=>{if(filterMenu&&!e.target.closest?.('#column-popover')){if(phoneLayout()&&$('#column-popover')?.contains(document.activeElement))positionFilter();else closeFilter()}},true);
 window.addEventListener('hashchange',()=>{const p=location.hash.slice(1);if(views[p]&&p!==page){if(page==='invoice'&&draft)refresh();page=p;query='';offset=0;activeGroup=groupFor(p);mobileOpen=false;render()}});
 page=views[location.hash.slice(1)]?location.hash.slice(1):'dashboard';activeGroup=groupFor(page);render();
 let alertDay=today();setInterval(()=>{const now=today();if(now!==alertDay){alertDay=now;refreshNotifications()}},60_000);

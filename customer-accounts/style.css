@@ -38,3 +38,95 @@ aside nav,.side-foot{background:var(--workspace-clivo-rail);box-shadow:none;bord
 .payment-floating{position:fixed;bottom:20px;inset-inline-start:20px;width:330px;max-width:calc(100vw - 32px);z-index:98;background:#fff;border:1px solid #d3dce5;border-inline-start:4px solid #b84d29;border-radius:14px;padding:14px;box-shadow:0 12px 40px #2032482b;color:#172635}.payment-floating[hidden]{display:none!important}.floating-top{display:flex;align-items:center;justify-content:space-between;gap:8px}.floating-top span{display:flex;gap:7px;align-items:center}.floating-top svg{width:19px;height:19px;color:#b84d29}.floating-top button{min-width:30px;min-height:30px;padding:3px 8px;font-size:20px;line-height:1}.payment-floating p{font-size:14px;margin:9px 0}.payment-floating>button{font-size:13px}.bulk-invoice-error[hidden],#bulk-invoice-error[hidden]{display:none!important}#dialog textarea[name=codes],#dialog textarea[name=quantities]{font-family:Consolas,monospace;font-size:15px;line-height:1.5;resize:vertical}
 @media(max-width:650px){.notification-menu summary{width:32px;height:34px}.top-actions [data-action=open-import] span{display:none}.notification-popover{position:fixed;top:60px;inset-inline-end:8px;inset-inline-start:auto;width:min(340px,calc(100vw - 16px))}.notification-row small{font-size:12px}.payment-floating{bottom:12px;inset-inline-start:12px;width:300px}.payment-floating p{font-size:13px}#dialog textarea[name=codes],#dialog textarea[name=quantities]{font-size:16px}}
 @media print{.notification-menu,.payment-floating{display:none!important}}
+
+
+/* Mobile scrolling: one vertical owner for the page, native horizontal tables,
+   independent drawer/dialog surfaces only while their overlays are open. */
+@media screen {
+ html.overlay-scroll-lock, html.overlay-scroll-lock body {
+  overflow:hidden!important;overscroll-behavior:none;
+ }
+ dialog[open]{overscroll-behavior:contain}
+}
+@media screen and (max-width:1023px) {
+ html{scroll-behavior:auto;scrollbar-gutter:auto;overflow-y:auto}
+ html.overlay-scroll-lock{overflow-y:hidden!important}
+ @supports (overflow-x:clip){
+  html,body,#app{max-width:100%;overflow-x:clip}
+ }
+ body,#app,.shell,.workspace,main{min-width:0;max-width:100%}
+ main{padding-bottom:max(14px,env(safe-area-inset-bottom))}
+ .table-wrap{
+  max-width:100%;max-height:none;height:auto;overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior-x:contain;overscroll-behavior-y:auto;
+  touch-action:manipulation;-webkit-overflow-scrolling:touch;
+ }
+ .table-wrap th{position:static}
+ .table-wrap td button,.table-footer button,.column-filter{min-height:44px}
+ .column-filter{min-width:44px}
+ .premier-page-tools,.premier-page-tools .row,.filters{min-width:0;max-width:100%}
+ .premier-page-tools .row{flex-wrap:wrap;touch-action:manipulation}
+ .premier-page-tools button,.top-actions button,.quick-new summary,.mobile-menu{min-height:44px}
+ input,select,textarea{font-size:16px}
+ #side{
+  top:var(--overlay-top,0px);bottom:auto;
+  height:var(--overlay-height,100dvh);max-height:var(--overlay-height,100dvh);
+  padding-block-start:max(10px,env(safe-area-inset-top));
+  padding-block-end:max(10px,env(safe-area-inset-bottom));overflow:hidden
+ }
+ #side nav{min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;
+  touch-action:pan-y;-webkit-overflow-scrolling:touch}
+ #side .side-foot,#side .sidebar-mobile-title{flex-shrink:0}
+ #side .nav-link,#side .nav-toggle{min-height:44px}
+ .sidebar-backdrop{touch-action:none}
+ dialog[open]{
+  display:flex;flex-direction:column;position:fixed;inset-block-start:calc(var(--overlay-top,0px) + max(8px,env(safe-area-inset-top)));
+  inset-block-end:auto;margin-block:0;margin-inline:auto;
+  max-height:calc(var(--overlay-height,100dvh) - max(8px,env(safe-area-inset-top)) - max(8px,env(safe-area-inset-bottom)));
+  max-width:calc(100vw - 16px);overflow:hidden
+ }
+ dialog[open]>header,dialog[open]>footer{flex-shrink:0;position:static}
+ dialog[open]>section{
+  min-height:0;overflow-y:auto;overscroll-behavior-y:contain;touch-action:manipulation;
+  -webkit-overflow-scrolling:touch;scroll-padding-block:12px
+ }
+ dialog[open]>footer{padding-block-end:max(12px,env(safe-area-inset-bottom));flex-wrap:wrap}
+ dialog[open]>footer button{min-height:44px}
+ .notification-popover,.quick-popover{
+  max-height:max(110px,calc(var(--overlay-height,100dvh) - 84px));
+  overflow-y:auto;overscroll-behavior:contain;touch-action:manipulation;
+  -webkit-overflow-scrolling:touch
+ }
+ .notification-list{max-height:none;overflow:visible}
+ .column-popover{
+  display:flex;flex-direction:column;max-height:calc(var(--overlay-height,100dvh) - 16px);
+  overflow:hidden;touch-action:manipulation
+ }
+ .column-popover .filter-head,.column-popover .filter-sort,.column-popover input[type=search],.column-popover .filter-footer{flex-shrink:0}
+ .column-popover .filter-values{flex:1 1 auto;min-height:0;max-height:240px;overflow:auto;
+  touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+ .column-popover .filter-option{min-height:36px}
+ .quick-popover button,.notification-row button,.filter-footer button{min-height:44px}
+}
+
+/* Stable frame in both orientations, including display cutouts and small phones.
+   Existing 1024px desktop sidebar breakpoint and all controls are retained. */
+@media screen and (max-width:1023px){
+ .top{top:max(6px,env(safe-area-inset-top));left:max(var(--frame),env(safe-area-inset-left));
+  right:max(var(--frame),env(safe-area-inset-right));width:auto;max-width:none;
+  height:56px;min-height:56px;block-size:56px}
+ .workspace{padding-top:calc(56px + max(6px,env(safe-area-inset-top)) + 4px)}
+ main{padding-left:max(8px,env(safe-area-inset-left));padding-right:max(8px,env(safe-area-inset-right))}
+ .top-leading,.top-actions{flex-shrink:0;min-width:0}
+ .top .workspace-title{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}
+ .notification-menu summary{min-height:44px;min-width:44px}
+ .quick-new summary{white-space:nowrap}
+ .heading,.panel,.cards,.grid2,.form,.form label,.filters>label{min-width:0;max-width:100%}
+}
+@media screen and (min-width:1024px) and (pointer:coarse){
+ html{scroll-behavior:auto}
+ .table-wrap{max-height:none;height:auto;overflow-x:auto;overflow-y:hidden;
+  overscroll-behavior-x:contain;overscroll-behavior-y:auto;touch-action:manipulation;
+  -webkit-overflow-scrolling:touch}
+}
+@media screen and (max-width:650px){.notification-popover{top:calc(62px + env(safe-area-inset-top));inset-inline-end:max(8px,env(safe-area-inset-left))}}
