@@ -1,6 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {empty} from './core.mjs';
+import {saveCustomer,saveProduct} from './catalog.mjs';
+import {saveInvoice} from './sales.mjs';
+import {addReceipt,addCheque,chequeAction} from './collections.mjs';
+import {assertState} from './invariants.mjs';
+import {customerBalance} from './ledger.mjs';
 import {createTreasuryAccount,archiveTreasuryAccount,mapTreasurySource,postTreasuryOperation,reconcileTreasuryMovement,treasuryReport,treasurySources,assertTreasuryState} from './treasury.mjs';
 
 const day='2026-12-01',later='2026-12-03',last='2026-12-05';
@@ -72,4 +77,16 @@ test('bank reconciliation matches signed exact cents once, without new money or 
  reconcileTreasuryMovement(db,{...input,id:'M-4',statementId:'S-2',movementId:reverse.id,amount:-25000,statementDate:last,checkedOn:last});
  assert.equal(treasuryReport(db,last).accounts[0].balance,0);
  assert.equal(treasuryReport(db,last).accounts[0].unmatchedCount,0);
+});
+
+test('actual Ledge sale, receipt, cheque clear/return entry points reconcile to customer balances without creating extra records',()=>{
+ const db=empty();saveCustomer(db,{id:'SYN-C',name:'Synthetic customer',opening:0,start:day});saveProduct(db,{id:'SYN-P',name:'Synthetic item',price:5000});
+ saveInvoice(db,{id:'SYN-I',customerId:'SYN-C',date:day,due:last,taxRate:0,lines:[{productId:'SYN-P',qty:10,price:5000}]});
+ addReceipt(db,{id:'SYN-R',invoiceId:'SYN-I',date:day,method:'نقدي',amount:10000});
+ addCheque(db,{id:'SYN-CQ',invoiceId:'SYN-I',date:day,due:last,number:'001',bank:'Synthetic bank',amount:20000});
+ account(db,'cash','cash');account(db,'bank','bank');map(db,'SYN-R','cash');
+ assert.equal(customerBalance(db,'SYN-C'),40000);assert.equal(treasuryReport(db,later).accounts.find(a=>a.id==='bank').balance,0);
+ chequeAction(db,'SYN-CQ','cleared',later);map(db,'SYN-CQ','bank',later);assert.equal(customerBalance(db,'SYN-C'),20000);assert.equal(treasuryReport(db,later).accounts.find(a=>a.id==='bank').balance,20000);
+ chequeAction(db,'SYN-CQ','returned',last);assert.equal(customerBalance(db,'SYN-C'),40000);assert.equal(treasuryReport(db,last).accounts.find(a=>a.id==='bank').balance,0);
+ assert.equal(db.receipts.length,1);assert.equal(db.cheques.length,1);assertState(db);assertTreasuryState(db);
 });
