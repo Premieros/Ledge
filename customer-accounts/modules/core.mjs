@@ -6,7 +6,7 @@ export const num=(v,what='الكمية')=>{let n=Number(v);if(!Number.isFinite(n
 export const text=(x,what)=>{let s=String(x??'').trim();if(!s)fail(what+' مطلوب');return s};
 export const cents=(v)=>{if(!Number.isSafeInteger(v)||Math.abs(v)>1e12)fail('مبلغ غير صالح');return v};
 export const empty=()=>({schema:1,revision:0,products:[],customers:[],invoices:[],receipts:[],cheques:[],returns:[],adjustments:[],versions:[],settings:{name:'Ledge',currency:'EGP',alertDays:7,address:'',phone:'',taxRegistration:'',commercialRegistration:'',taxDefault:0,discountDefault:0,dueDays:0},imported:false});
-export const nextNumber=(db,prefix)=>prefix+'-'+String(Math.max(0,...[...db.invoices,...db.receipts,...db.cheques,...db.returns].map(x=>String(x.id).match(new RegExp('^'+prefix+'-(\\d+)$'))?.[1]||0).map(Number))+1).padStart(3,'0');
+export const nextNumber=(db,prefix)=>prefix+'-'+String(Math.max(0,...[...db.invoices,...db.receipts,...db.cheques,...db.returns,...(db.customerPayments||[]).flatMap(p=>[p,...p.applications,...(p.reversed?[p.reversed]:[])])].map(x=>String(x.id).match(new RegExp('^'+prefix+'-(\\d+)$'))?.[1]||0).map(Number))+1).padStart(3,'0');
 export const customer=(db,id)=>db.customers.find(x=>x.id===id);
 export const invoice=(db,id)=>db.invoices.find(x=>x.id===id&&x.status!=='void');
 export const unique=(rows,id,except)=>{if(rows.some(x=>x.id===id&&x.id!==except))fail('الرقم مستخدم بالفعل')};

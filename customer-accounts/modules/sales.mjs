@@ -8,7 +8,8 @@ export const invoiceTotals=(lines,taxRate=0)=>{
  result.forEach((l,i)=>{const target=net?Math.round(tax*result.slice(0,i+1).reduce((a,b)=>a+b.net,0)/net):0;l.tax=target-allocated;allocated=target;l.total=l.net+l.tax;});
  return {lines:result,subtotal,discount,net,taxRate,tax,total:cents(net+tax)};
 };
-export const linked=(db,id)=>[...db.receipts,...db.cheques,...db.returns].some(x=>x.invoiceId===id);
+export const linked=(db,id)=>[...db.receipts,...db.cheques,...db.returns].some(x=>x.invoiceId===id)||
+ (db.customerPayments||[]).some(p=>p.allocations.some(a=>a.invoiceId===id)||p.applications.some(e=>e.allocations.some(a=>a.invoiceId===id)));
 export function saveInvoice(db,input,{edit=false}={}){
  let id=text(input.id,'رقم الفاتورة');let old=db.invoices.find(x=>x.id===id);
  if((edit&&!old)||(!edit&&old)||old?.status==='void')fail('رقم الفاتورة غير متاح');
