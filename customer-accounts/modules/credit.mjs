@@ -34,7 +34,7 @@ export function customerAgingReconciliation(db,customerId,asOf=today()){
  const byId=new Map(db.invoices.map(i=>[i.id,i]));
  if(byId.size!==db.invoices.length)fail('رقم فاتورة مكرر');
  const invoices=db.invoices.filter(i=>i.customerId===c.id&&i.status==='posted'&&i.date<=asOf).map(i=>{
-  const balance=integer(invoiceBalance(db,i.id,asOf)),late=daysBetween(i.due,asOf);
+  const balance=integer(invoiceBalance(db,i.id,asOf)),late=daysBetween(date(i.due),asOf);
   const bucket=late<=0?'current':late<=30?'1-30':late<=60?'31-60':late<=90?'61-90':'90+';
   return {id:i.id,customerId:i.customerId,date:i.date,due:i.due,total:i.total,balance,late,bucket};
  });
@@ -74,7 +74,8 @@ export function customerCreditStatus(db,customerId,asOf=today()){
 // resulting exposure at every affected movement day, protecting a backdated
 // invoice too. Existing over-limit history is not rejected unless worsened.
 export function saveInvoiceWithCreditLimit(db,input,{edit=false}={}){
- const before=db.invoices.find(i=>i.id===input.id);
+ const normalizedId=text(input.id,'رقم الفاتورة');
+ const before=db.invoices.find(i=>i.id===normalizedId);
  if(edit&&before&&db.adjustments.some(a=>a.reference===before.id))fail('الفاتورة مرتبطة بتسوية موثقة؛ لا يمكن تعديلها');
  const copy=structuredClone(db);
  const result=saveInvoice(copy,input,{edit});
@@ -151,7 +152,8 @@ export function assertDocumentedAdjustments(db){
   if(a.kind!==KIND)continue;
   const c=requireCustomer(db,a.customerId),day=date(a.date);
   if(day<c.start||otherIds.has(a.id)||short(a.id,'رقم التسوية',100)!==a.id)fail('رقم أو تاريخ تسوية غير صالح');
-  short(a.evidenceRef,'مرجع مستند التسوية');short(a.notes,'سبب التسوية');
+  if(short(a.evidenceRef,'مرجع مستند التسوية')!==a.evidenceRef||short(a.notes,'سبب التسوية')!==a.notes||(a.reference&&short(a.reference,'رقم الفاتورة',100)!==a.reference))fail('مرجع أو بيان تسوية غير صالح');
+  short(a.customerName,'اسم العميل المسجل');
   const d=cents(a.debit),cr=cents(a.credit);
   if(d<0||cr<0||((d===0)===(cr===0)))fail('مبلغ تسوية غير صالح');
   if(a.reference)ownInvoice(db,a.reference,c.id,day);
@@ -160,7 +162,7 @@ export function assertDocumentedAdjustments(db){
    if(sources.has(key))fail('مستند تسوية مكرر');sources.add(key);
   }else{
    const original=all.find(x=>x.id===a.reverses&&x.kind===KIND&&x.reverses===null);
-   if(!original||reversed.has(a.reverses)||original.date>day||original.customerId!==a.customerId||original.reference!==a.reference||original.evidenceRef!==a.evidenceRef||original.debit!==cr||original.credit!==d)fail('عكس تسوية غير مطابق للأصل');
+   if(!original||reversed.has(a.reverses)||original.date>day||original.customerId!==a.customerId||original.reference!==a.reference||original.customerName!==a.customerName||original.evidenceRef!==a.evidenceRef||original.debit!==cr||original.credit!==d)fail('عكس تسوية غير مطابق للأصل');
    reversed.add(a.reverses);
   }
  }

@@ -92,7 +92,7 @@ test('adjustments reject wrong party, repeated evidence or id, closed date, exce
  const posted=snap(db);
  assert.throws(()=>changes(db,{id:'ADJ2',debit:100}),/من قبل/);
  assert.throws(()=>changes(db,{id:'ADJ1',debit:100,evidenceRef:'OTHER'}),/مستخدم/);
- assert.throws(()=>saveInvoiceWithCreditLimit(db,draft('A',1200),{edit:true}),/تسوية موثقة/);
+ assert.throws(()=>saveInvoiceWithCreditLimit(db,draft(' A ',1200),{edit:true}),/تسوية موثقة/);
  assert.throws(()=>voidInvoiceWithAdjustmentGuard(db,'A'),/تسوية موثقة/);
  assert.equal(snap(db),posted);
 });
@@ -111,6 +111,8 @@ test('reversal is append-only, once, exact on as-of and canonical statement; tam
  assert.equal(snap(db),s);assertDocumentedAdjustments(db);
  const tampered=structuredClone(db);tampered.adjustments[1].debit++;
  assert.throws(()=>assertDocumentedAdjustments(tampered),/غير مطابق/);
+ const renamed=structuredClone(db);renamed.adjustments[1].customerName='Different snapshot';
+ assert.throws(()=>assertDocumentedAdjustments(renamed),/غير مطابق/);
 });
 test('pending cheque has no credit, clearance and return affected as-of; mismatched legacy sources flagged',()=>{
  const db=setup();
