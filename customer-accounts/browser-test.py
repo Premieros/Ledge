@@ -46,7 +46,7 @@ def main():
         expect(page.locator('.notification-list')).to_contain_text('INV-001')
         expect(page.locator('.notification-list')).to_contain_text('CHQ-001')
         page.get_by_role('button',name='عرض جميع التنبيهات',exact=True).click()
-        expect(page.get_by_role('heading',name='خطة الدفعات والتنبيهات')).to_be_visible()
+        expect(page.get_by_role('heading',name='خطة الدفعات وتنبيهات السداد')).to_be_visible()
         page.goto(url+'#dashboard')
         page.reload();expect(page.get_by_role('heading',name='لوحة المتابعة')).to_be_visible()
         # The fixed frame must keep its dimensions across routes and the sidebar must
