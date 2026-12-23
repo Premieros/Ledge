@@ -1,4 +1,5 @@
 import {empty,fail} from './core.mjs';
+import {assertAdministrationTransition} from './administration.mjs';
 import {assertState} from './invariants.mjs';
 
 // No database or network dependency: this adapter is the only local
@@ -17,6 +18,7 @@ export function createLocalLedgerRepository({storage,locks,key='ledge-customer-a
     const next=structuredClone(live);
     const output=operation(next);
     if(output && typeof output.then==='function')fail('عملية غير متزامنة غير مدعومة داخل الحفظ المحلي.');
+    assertAdministrationTransition(live,next);
     assertState(next);
     next.revision=live.revision+1;
     const serialized=JSON.stringify(next);

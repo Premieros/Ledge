@@ -386,7 +386,7 @@ def main():
         assert [len(db[k]) for k in ['products','customers','invoices','receipts','cheques']]==[1,1,1,1,1]
         assert db['settings']['name']=='Synthetic Company'
         # Every declared page still renders after the visual refactor.
-        for route in ['dashboard','customers','products','invoice','invoices','receipts','cheques','returns','statement','aging','alerts','movements','reports','treasury','plans','settings','imports']:
+        for route in ['dashboard','customers','products','invoice','invoices','receipts','cheques','returns','statement','aging','alerts','movements','reports','treasury','plans','credit','administration','settings','imports']:
             page.goto(url+'#'+route)
             expect(page.locator('#workspace-title')).to_be_visible()
             expect(page.locator('#main')).not_to_be_empty()
@@ -401,7 +401,7 @@ def main():
         with page.expect_download() as download:page.locator('#main [data-action=export-all]').click()
         target=Path(tmp)/'complete.xlsx';download.value.save_as(target)
         complete=load_workbook(target,read_only=True,data_only=True)
-        assert len(complete.sheetnames)==24 and complete['data']['C3'].value==100
+        assert len(complete.sheetnames)==25 and complete['data']['C3'].value==100
         assert complete['أعمار الديون']['H4'].value==150
         blank=b.new_page();blank.goto(url)
         with blank.expect_file_chooser() as chooser:blank.locator('header [data-action=open-import]').click()
