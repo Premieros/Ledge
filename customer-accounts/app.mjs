@@ -332,6 +332,21 @@ document.addEventListener('click',e=>{
  }
 });
 dlg.addEventListener('cancel',e=>{if(dialogPending)e.preventDefault()});
+ // Visual feedback only: no synthetic clicks, capture, or prevention of scroll.
+let pressedControl=null,pressedPointer=null;
+function releasePress(event){
+ if(event?.pointerId!==undefined&&event.pointerId!==pressedPointer)return;
+ pressedControl?.classList.remove('control-pressed');pressedControl=null;pressedPointer=null;
+}
+document.addEventListener('pointerdown',event=>{
+ const control=event.target.closest('button:not(:disabled),a[href],summary');
+ if(!control||!event.isPrimary||event.button!==0)return;
+ releasePress();pressedControl=control;pressedPointer=event.pointerId;control.classList.add('control-pressed');
+},{passive:true});
+for(const type of ['pointerup','pointercancel'])document.addEventListener(type,releasePress,{passive:true});
+document.addEventListener('pointerout',event=>{if(pressedControl&&!pressedControl.contains(event.relatedTarget))releasePress(event)},{passive:true});
+window.addEventListener('blur',()=>releasePress());
+
 document.addEventListener('submit',e=>{e.preventDefault();if(e.target.id==='dialog-form')submitDialog()});
 document.addEventListener('input',e=>{if(e.target.id==='filter-search'){const q=e.target.value.trim().toLowerCase();document.querySelectorAll('.filter-option').forEach(l=>l.hidden=!l.textContent.toLowerCase().includes(q));return}if(e.target.id==='search'){query=e.target.value;offset=0;tableRegistry.clear();const start=e.target.selectionStart;$('#main').innerHTML=views[page]();const f=$('#search');f.focus({preventScroll:true});f.setSelectionRange(start,start)}});
 document.addEventListener('change',e=>{let t=e.target;if(filterMenu&&t.id==='filter-all'){filterMenu.selected=new Set(t.checked?filterMenu.values:[]);document.querySelectorAll('[data-filter-value]').forEach(x=>x.checked=t.checked);return}if(filterMenu&&t.dataset.filterValue!==undefined){const v=filterMenu.values[+t.dataset.filterValue];t.checked?filterMenu.selected.add(v):filterMenu.selected.delete(v);document.querySelector('#filter-all').checked=filterMenu.selected.size===filterMenu.values.length;return}if(t.id==='from'||t.id==='to'){if(!t.value)return;period[t.id]=t.value;if(period.from>period.to)period.from=period.to;offset=0;render()}else if(t.id==='statement-customer'){statementId=t.value;offset=0;render()}else if(t.id==='alert-days'){alertDays=Math.min(365,Math.max(0,Number(t.value)||0));render()}else if(page==='invoice'&&(t.dataset.line!==undefined||t.closest('#invoice-form'))){refresh();if(t.dataset.line!==undefined){let l=draft.lines[Number(t.dataset.line)],f=t.dataset.field;l[f]=f==='price'?money(t.value):Number(t.value)}else if(t.name==='discountRate'){draft.lines.forEach(l=>l.discountRate=draft.discountRate)}else if(t.name!=='taxRate'){return}render()}});

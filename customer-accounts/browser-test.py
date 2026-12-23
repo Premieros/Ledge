@@ -147,7 +147,7 @@ def verify_action_feedback(browser,url,engine):
         cdp=context.new_cdp_session(page)
         box=button.bounding_box()
         cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':box['x']+box['width']/2,'y':box['y']+box['height']/2}]})
-        page.wait_for_function("document.querySelector('[data-action=save-invoice]').matches(':active')")
+        page.wait_for_function("document.querySelector('[data-action=save-invoice]').classList.contains('control-pressed')")
         assert button.evaluate("e=>getComputedStyle(e).filter")!='none'
         cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
     # Hold the actual Web Lock to deterministically exercise busy UI, not fake a save.
