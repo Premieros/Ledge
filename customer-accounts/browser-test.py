@@ -145,10 +145,12 @@ def verify_action_feedback(browser,url,engine):
     button.scroll_into_view_if_needed()
     if engine=='chromium':
         cdp=context.new_cdp_session(page)
-        box=button.bounding_box()
+        press_target=page.get_by_role('button',name='القائمة',exact=True)
+        box=press_target.bounding_box()
+        assert page.evaluate("(xy)=>document.elementFromPoint(...xy).closest('button')?.getAttribute('data-action')",[box['x']+box['width']/2,box['y']+box['height']/2])=='menu'
         cdp.send('Input.dispatchTouchEvent',{'type':'touchStart','touchPoints':[{'x':box['x']+box['width']/2,'y':box['y']+box['height']/2}]})
-        page.wait_for_function("document.querySelector('[data-action=save-invoice]').classList.contains('control-pressed')")
-        assert button.evaluate("e=>getComputedStyle(e).filter")!='none'
+        page.wait_for_function("document.querySelector('[data-action=menu]').classList.contains('control-pressed')")
+        assert press_target.evaluate("e=>getComputedStyle(e).filter")!='none'
         cdp.send('Input.dispatchTouchEvent',{'type':'touchCancel','touchPoints':[]})
         page.wait_for_function("!document.querySelector('[data-action=save-invoice]').classList.contains('control-pressed')")
     # Hold the actual Web Lock to deterministically exercise busy UI, not fake a save.
