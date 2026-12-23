@@ -1,6 +1,6 @@
 import {readFileSync,writeFileSync} from 'node:fs';
 const base=new URL('./',import.meta.url);
-const names=['index.html','style.css','app.mjs','model.mjs','workbook.mjs'];
+const names=['index.html','style.css','app.mjs','model.mjs','workbook.mjs','excel.mjs'];
 const assets=Object.fromEntries(names.map(n=>['/'+n,readFileSync(new URL(n,base),'utf8')]));
 const fonts=Object.fromEntries(['cairo-arabic.woff2','cairo-latin.woff2'].map(n=>['/fonts/'+n,readFileSync(new URL('fonts/'+n,base)).toString('base64')]));
 const code='const ASSETS='+JSON.stringify(assets)+';\nconst FONTS='+JSON.stringify(fonts)+';\n'+`export default {fetch(request) {

@@ -1,3 +1,4 @@
+import {backupName} from './excel.mjs';
 import {empty,money,saveCustomer,saveProduct,addReceipt,addCheque,chequeAction,addReturn,assertState,invoice,invoiceBalance,date} from './model.mjs';
 const nonempty=v=>v!==undefined&&v!==null&&String(v).trim()!=='';
 const val=v=>String(v??'').trim();
@@ -31,9 +32,9 @@ export async function readWorkbook(buffer){
  const get=unzip(buffer),work=await get('xl/workbook.xml'),rels=await get('xl/_rels/workbook.xml.rels');if(!work||!rels)err('ملف Excel غير مدعوم');
  const wd=xml(work),rd=xml(rels),map=new Map(elems(rd,'Relationship').map(r=>[attr(r,'Id'),attr(r,'Target')])),ss=await get('xl/sharedStrings.xml');
  const strings=ss?elems(xml(ss),'si').map(i=>elems(i,'t').map(t=>t.textContent).join('')):[];
- const sheets={};const date1904=elems(wd,'workbookPr')[0]?.getAttribute('date1904')==='1';
+ const sheets=Object.create(null);const isFull=elems(wd,'sheet').some(s=>attr(s,'name')===backupName);const date1904=elems(wd,'workbookPr')[0]?.getAttribute('date1904')==='1';
  for(const sheet of elems(wd,'sheet')){
-  const name=attr(sheet,'name');if(!['data','بيانات العملاء','أرشيف الفواتير','التحصيلات','الشيكات','مرتجعات المبيعات','حركة العملاء','أعمار الديون'].includes(name))continue;
+  const name=attr(sheet,'name');if(!isFull&&!['data','بيانات العملاء','أرشيف الفواتير','التحصيلات','الشيكات','مرتجعات المبيعات','حركة العملاء','أعمار الديون'].includes(name))continue;
   const id=sheet.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||sheet.getAttribute('r:id');
   const target=map.get(id);if(!target)err('ورقة غير متاحة: '+name);
   const path=target.startsWith('/')?target.slice(1):'xl/'+target;if(!/^xl\/worksheets\/[^/]+\.xml$/.test(path))err('مسار ورقة غير مدعوم');

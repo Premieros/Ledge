@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from threading import Thread
 from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from playwright.sync_api import sync_playwright, expect
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 
 def make_workbook(path):
     w=Workbook()
@@ -30,7 +30,7 @@ def main():
         page=b.new_page(viewport={'width':1440,'height':900});page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(url)
         expect(page.get_by_role('heading',name='لوحة المتابعة')).to_be_visible()
-        with page.expect_file_chooser() as chooser:page.get_by_role('button',name='استيراد Excel',exact=True).click()
+        with page.expect_file_chooser() as chooser:page.locator('header [data-action=open-import]').click()
         chooser.value.set_files(path)
         expect(page.get_by_role('heading',name='مراجعة استيراد Excel')).to_be_visible(timeout=20000)
         expect(page.locator('dialog .error')).to_have_count(0)
@@ -81,7 +81,7 @@ def main():
         expect(page.get_by_text('تم حفظ إعدادات المنشأة',exact=True)).to_be_visible()
         assert page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).settings.taxDefault")==14
         # Updating with the same sheet does not duplicate documents.
-        with page.expect_file_chooser() as chooser:page.get_by_role('button',name='استيراد Excel',exact=True).click()
+        with page.expect_file_chooser() as chooser:page.locator('header [data-action=open-import]').click()
         chooser.value.set_files(path)
         expect(page.get_by_role('heading',name='مراجعة تحديث Excel')).to_be_visible()
         expect(page.locator('dialog .error')).to_have_count(0)
@@ -95,6 +95,29 @@ def main():
             page.goto(url+'#'+route)
             expect(page.locator('#workspace-title')).to_be_visible()
             expect(page.locator('#main')).not_to_be_empty()
+            expect(page.locator('#main [data-action=export-page]')).to_be_visible()
+            with page.expect_download() as download:page.locator('#main [data-action=export-page]').click()
+            target=Path(tmp)/'page.xlsx';download.value.save_as(target)
+            assert load_workbook(target,read_only=True).sheetnames
+            page.locator('#main [data-action=print-page]').click()
+            expect(page.locator('dialog .report-print')).to_be_visible()
+            page.locator('dialog [data-action=close-dialog]').last.click()
+        page.goto(url+'#aging')
+        with page.expect_download() as download:page.locator('#main [data-action=export-all]').click()
+        target=Path(tmp)/'complete.xlsx';download.value.save_as(target)
+        complete=load_workbook(target,read_only=True,data_only=True)
+        assert len(complete.sheetnames)==20 and complete['data']['C3'].value==100
+        assert complete['أعمار الديون']['H4'].value==150
+        blank=b.new_page();blank.goto(url)
+        with blank.expect_file_chooser() as chooser:blank.locator('header [data-action=open-import]').click()
+        chooser.value.set_files(target)
+        expect(blank.locator('dialog [data-action=confirm-restore]')).to_be_visible()
+        blank.locator('dialog [data-action=confirm-restore]').click()
+        expect(blank.locator('dialog')).not_to_be_visible()
+        restored=blank.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+        assert {k:v for k,v in db.items() if k!='revision'}=={k:v for k,v in restored.items() if k!='revision'}
+        blank.close()
+
         page.close()
         page=b.new_page(viewport={'width':390,'height':844});page.on('pageerror',lambda e:errors.append(str(e)))
         page.goto(url)
