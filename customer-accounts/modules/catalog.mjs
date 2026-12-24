@@ -1,7 +1,9 @@
+import {normalizeCustomerProfile} from './customer-sales.mjs';
 import {text,cents,customer,date,today,fail} from './core.mjs';
 export function saveCustomer(db,input){
  const id=text(input.id,'كود العميل');const old=customer(db,id);
  const row={id,name:text(input.name,'اسم العميل'),phone:String(input.phone||''),address:String(input.address||''),limit:cents(input.limit||0),opening:cents(input.opening||0),start:date(input.start||today()),channel:String(input.channel||''),group:String(input.group||''),group2:String(input.group2||''),active:input.active!==false,notes:String(input.notes||'')};
+ if(input.customerType!==undefined||input.representatives!==undefined||old?.customerType!==undefined){Object.assign(row,normalizeCustomerProfile(input,old));}
  if(old&&(old.opening!==row.opening||old.start!==row.start)&&[...db.invoices,...db.receipts,...db.cheques,...db.adjustments,...(db.customerPayments||[])].some(x=>x.customerId===id))fail('لا يمكن تعديل الرصيد الافتتاحي أو تاريخه بعد وجود حركات');
  if(old)Object.assign(old,row);else db.customers.push(row);return row;
 }

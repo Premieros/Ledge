@@ -398,7 +398,7 @@ def verify_legacy_workbook(browser,url,seed,tmp):
     page.locator('dialog [data-action=confirm-restore]').click()
     expect(page.locator('dialog')).not_to_be_visible()
     restored=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
-    assert {k:v for k,v in restored.items() if k!='revision'}=={k:v for k,v in {**legacy,'schema':2}.items() if k!='revision'}
+    assert {k:v for k,v in restored.items() if k!='revision'}=={k:v for k,v in {**legacy,'schema':3}.items() if k!='revision'}
     page.close();print('Legacy Excel v1 import preserved all historical records')
 
 
@@ -409,11 +409,11 @@ def verify_same_origin_upgrade(browser,url,seed,engine):
     old.evaluate("seed=>localStorage.setItem('ledge-customer-accounts-v1',JSON.stringify(seed))",legacy)
     # Exact prior e0e09657 contract: same origin, same Web Lock, re-read before write,
     # and reject every state whose schema is not 1. Keep this tab alive across upgrade.
-    old.evaluate("""()=>{window.legacyWrite=()=>navigator.locks.request('ledge-customer-accounts-v1',async()=>{const live=JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'));if(live?.schema!==1)throw Error('صيغة النسخة غير مدعومة');live.administration=null;localStorage.setItem('ledge-customer-accounts-v1',JSON.stringify(live));return true})}""")
+    old.evaluate("""()=>{window.legacyWrite=()=>navigator.locks.request('ledge-customer-accounts-v1',async()=>{const live=JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'));if(![1,2].includes(live?.schema))throw Error('صيغة النسخة غير مدعومة');live.administration=null;localStorage.setItem('ledge-customer-accounts-v1',JSON.stringify(live));return true})}""")
     modern=context.new_page();modern.goto(url+'#administration')
-    modern.wait_for_function("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).schema===2")
+    modern.wait_for_function("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1')).schema===3")
     migrated=modern.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
-    assert migrated=={**legacy,'schema':2}
+    assert migrated=={**legacy,'schema':3}
     modern.locator('#main [data-action=period-close]').click()
     modern.locator('dialog [data-action=dialog-submit]').click()
     expect(modern.locator('dialog')).not_to_be_visible()
@@ -423,6 +423,39 @@ def verify_same_origin_upgrade(browser,url,seed,engine):
     assert len(after['administration']['closes'])==1
     for k in ['customers','products','invoices','receipts','cheques','returns','adjustments']:assert after[k]==legacy[k]
     context.close();print(f'{engine}: exact older writer fenced, same-origin records and period close preserved')
+
+def verify_customer_item_sales(browser,url,engine):
+    context=browser.new_context(viewport={'width':390,'height':844},is_mobile=True,has_touch=True)
+    page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto(url)
+    page.get_by_role('button',name='بيانات تجريبية فارغة').click()
+    expect(page.get_by_text('تم تجهيز عميل وصنف تجريبيين')).to_be_visible()
+    page.goto(url+'#customers')
+    page.locator('#main [data-action=customer][data-id=DEMO-1]').click()
+    page.locator('dialog select[name=customerType]').select_option('branch')
+    page.locator('dialog textarea[name=representativeRows]').fill('R1\tمندوب أول\nR2\tمندوب آخر')
+    page.locator('dialog [data-action=dialog-submit]').click()
+    expect(page.locator('dialog')).not_to_be_visible()
+    page.goto(url+'#invoice')
+    page.locator('select[name=customerId]').select_option('DEMO-1')
+    page.locator('select[name=representativeId]').select_option('R2')
+    page.locator('#barcode').fill('DEMO-100');page.locator('#barcode').press('Enter')
+    page.locator('#main [data-action=save-invoice]').click()
+    expect(page.locator('#workspace-title')).to_have_text('أرشيف الفواتير')
+    state=page.evaluate("JSON.parse(localStorage.getItem('ledge-customer-accounts-v1'))")
+    assert len(state['invoices'])==1 and state['invoices'][0]['representativeId']=='R2' and state['invoices'][0]['customerType']=='branch'
+    page.goto(url+'#customer-item-sales')
+    expect(page.locator('tbody')).to_contain_text('مندوب آخر')
+    page.locator('[data-item-sales-filter=grain]').select_option('month')
+    expect(page.locator('tbody')).to_contain_text(state['invoices'][0]['date'][:7])
+    page.locator('[data-item-sales-filter=customerId]').select_option('DEMO-1')
+    page.locator('[data-item-sales-filter=representativeId]').select_option('R1')
+    expect(page.locator('tbody')).to_contain_text('لا توجد بيانات')
+    page.locator('[data-item-sales-filter=representativeId]').select_option('R2')
+    expect(page.locator('tbody')).to_contain_text('مندوب آخر')
+    assert page.evaluate('document.documentElement.scrollWidth<=innerWidth+1')
+    assert not errors, (engine,errors)
+    context.close()
 
 def main():
     class Handler(SimpleHTTPRequestHandler):
@@ -507,7 +540,7 @@ def main():
         assert [len(db[k]) for k in ['products','customers','invoices','receipts','cheques']]==[1,1,1,1,1]
         assert db['settings']['name']=='Synthetic Company'
         # Every declared page still renders after the visual refactor.
-        for route in ['dashboard','customers','products','invoice','invoices','receipts','cheques','returns','statement','aging','alerts','movements','reports','treasury','plans','credit','administration','settings','imports']:
+        for route in ['dashboard','customers','products','invoice','invoices','receipts','cheques','returns','statement','aging','alerts','movements','reports','customer-item-sales','treasury','plans','credit','administration','settings','imports']:
             page.goto(url+'#'+route)
             expect(page.locator('#workspace-title')).to_be_visible()
             expect(page.locator('#main')).not_to_be_empty()
@@ -522,7 +555,7 @@ def main():
         with page.expect_download() as download:page.locator('#main [data-action=export-all]').click()
         target=Path(tmp)/'complete.xlsx';download.value.save_as(target)
         complete=load_workbook(target,read_only=True,data_only=True)
-        assert len(complete.sheetnames)==25 and complete['data']['C3'].value==100
+        assert len(complete.sheetnames)==28 and complete['data']['C3'].value==100
         assert complete['أعمار الديون']['H4'].value==150
         blank=b.new_page();blank.goto(url)
         with blank.expect_file_chooser() as chooser:blank.locator('header [data-action=open-import]').click()
@@ -578,6 +611,7 @@ def main():
         verify_credit_admin(b,url,db,tmp,'chromium')
         verify_legacy_workbook(b,url,db,tmp)
         verify_same_origin_upgrade(b,url,db,'chromium')
+        verify_customer_item_sales(b,url,'chromium')
         webkit=p.webkit.launch()
         verify_mobile_scroll(webkit,url,db,'webkit')
         verify_action_feedback(webkit,url,'webkit')
@@ -585,6 +619,7 @@ def main():
         verify_treasury_plans(webkit,url,db,tmp,'webkit')
         verify_credit_admin(webkit,url,db,tmp,'webkit')
         verify_same_origin_upgrade(webkit,url,db,'webkit')
+        verify_customer_item_sales(webkit,url,'webkit')
         webkit.close()
         b.close()
     server.shutdown()

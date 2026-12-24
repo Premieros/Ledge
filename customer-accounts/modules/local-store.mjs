@@ -6,12 +6,12 @@ import {assertState} from './invariants.mjs';
 // persistence boundary. A later authenticated backend can implement the
 // same read/transaction contract without moving financial rules into UI.
 export function createLocalLedgerRepository({storage,locks,key='ledge-customer-accounts-v1'}) {
- // Storage envelope v2 is deliberately incompatible with the previous
+ // Storage envelope v3 is deliberately incompatible with the previous
  // browser writer, which rejects any schema other than 1 BEFORE writing.
  // Keep the domain and downloadable workbook schema 1: only the local
  // persistence representation changes. Never move the storage key.
- const format=2;
- const read=()=>{const raw=storage.getItem(key);if(!raw)return empty();const parsed=JSON.parse(raw);return parsed?.schema===format?assertState({...parsed,schema:1}):assertState(parsed)};
+ const format=3;
+ const read=()=>{const raw=storage.getItem(key);if(!raw)return empty();const parsed=JSON.parse(raw);return [2,format].includes(parsed?.schema)?assertState({...parsed,schema:1}):assertState(parsed)};
  const write=next=>{
   const serialized=JSON.stringify({...next,schema:format});
   try {
@@ -29,7 +29,7 @@ export function createLocalLedgerRepository({storage,locks,key='ledge-customer-a
   return locks.request(key,async()=>{
    const raw=storage.getItem(key);if(raw===null)return empty();
    const live=read();
-   if(JSON.parse(raw).schema===1)write(live);
+   if(JSON.parse(raw).schema!==format)write(live);
    return live;
   });
  };

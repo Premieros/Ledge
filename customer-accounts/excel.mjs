@@ -1,3 +1,4 @@
+import {customerTypeNames,customerItemSales} from './modules/customer-sales.mjs';
 import {assertState,aging,alerts,summary,movements,customerBalance,invoiceBalance,chequeStatus,today,paymentAllocationAt,customerPaymentStatus} from './model.mjs';
 import {workspaceAlerts} from './modules/notifications.mjs';
 import {treasuryReport} from './modules/treasury.mjs';
@@ -13,7 +14,7 @@ const snap=(db)=>JSON.stringify(db);
 const bytes=new TextEncoder();
 const digest=async s=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes.encode(s)))).map(x=>x.toString(16).padStart(2,'0')).join('');
 const serialize=(s)=>JSON.stringify(s.map(x=>[x.name,x.headerRow,x.title,x.headers,x.rows]));
-export function reportSheets(db,asOf=today(),from='0001-01-01',{legacy=false}={}){
+export function reportSheets(db,asOf=today(),from='0001-01-01',{legacy=false,customerSales=true}={}){
  const totals=summary(db,from,asOf); const all=movements(db,null,'9999-12-31');
  const balanceRows=db.customers.map(c=>[c.id,c.name,n(c.opening),n(customerBalance(db,c.id,asOf)),n(c.limit),c.channel,c.group,c.group2]);
  const movementRows=all.map((r,i)=>[r.date,r.id,r.customerId,names(db,r.customerId),r.type,r.notes,n(r.debit),n(r.credit),db.receipts.find(x=>x.id===r.id)?.method||(db.customerPayments||[]).find(x=>x.id===r.id)?.method||'',db.invoices.find(x=>x.id===r.reference)?.due||'',r.reference,i+1,r.customerId,n(r.face),i+1]);
@@ -76,6 +77,11 @@ export function reportSheets(db,asOf=today(),from='0001-01-01',{legacy=false}={}
   const headers=['الكود','البيان','عدد الفواتير','إجمالي المبيعات','المرتجعات','صافي المبيعات','القبض','الشيكات المحصلة','عكس القبض','الشيكات المرتدة','صافي التحصيل'];
   for(const [key,name] of [['byCustomer','تقرير حسب العميل'],['byItem','تقرير حسب الصنف'],['byRepresentative','تقرير حسب المندوب'],['byDate','تقرير يومي']])result.push(sheet(name,headers,report[key].map(g=>[g.id||'',g.name,g.invoiceCount,n(g.sales),n(g.returns),n(g.netSales),n(g.directCollections),n(g.chequeCollections),n(g.receiptReversals),n(g.chequeReversals),n(g.netCollections)])));
  }
+ if(!legacy&&customerSales){
+  result.push(sheet('تصنيف العملاء والمناديب',['كود العميل','اسم العميل','نوع العميل','كود المندوب','اسم المندوب'],db.customers.flatMap(c=>(c.representatives?.length?c.representatives:[{}]).map(r=>[c.id,c.name,customerTypeNames[c.customerType||'unknown'],r.id||'',r.name||'']))));
+  const headers=['الفترة','كود العميل','العميل','نوع العميل','كود المندوب','المندوب','باركود','الصنف','كمية البيع','كمية المرتجع','صافي الكمية','المبيعات','المرتجعات','صافي المبيعات'];
+  for(const [grain,name] of [['day','مبيعات أصناف العملاء يومي'],['month','مبيعات أصناف العملاء شهري']])result.push(sheet(name,headers,customerItemSales(db,{from,to:asOf,grain}).rows.map(r=>[r.period,r.customerId,r.customerName,customerTypeNames[r.customerType],r.representativeId,r.representativeName,r.productId,r.productName,r.soldQuantity,r.returnedQuantity,r.netQuantity,n(r.sales),n(r.returns),n(r.netSales)])));
+ }
  return result;
 }
 function normalizedRows(s){const rows=Array.from({length:s.headerRow-1},(_,i)=>i===0?[s.title]:[]);if(s.headerRow===2&&s.name==='data')rows[0]=[s.title];rows.push(s.headers,...s.rows);return rows}
@@ -83,15 +89,15 @@ const normalized=(rows)=>{let a=Array.from(rows||[],r=>{let x=Array.from(r||[],v
 const fingerprint=async sheets=>digest(JSON.stringify(sheets.map(s=>[s.name,normalized(normalizedRows(s))])));
 export async function fullWorkbook(db,asOf=today(),from='0001-01-01'){
  assertState(db);const sheets=reportSheets(db,asOf,from), snapshot=snap(db);const chunks=[];for(let i=0;i<snapshot.length;){let end=Math.min(snapshot.length,i+12000);if(end<snapshot.length&&/[\uD800-\uDBFF]/.test(snapshot[end-1]))end--;chunks.push(snapshot.slice(i,end));i=end}
- const rows=[['schema','ledge-full-v2'],['asOf',asOf],['from',from],['sha256',await digest(snapshot)],['sheetsSha256',await fingerprint(sheets)],...chunks.map((s,i)=>['part '+(i+1),s])];
+ const rows=[['schema','ledge-full-v3'],['asOf',asOf],['from',from],['sha256',await digest(snapshot)],['sheetsSha256',await fingerprint(sheets)],...chunks.map((s,i)=>['part '+(i+1),s])];
  return makeWorkbook([...sheets,sheet(backupName,['المفتاح','القيمة'],rows,'نسخة كاملة للاستعادة · لا تعدّل هذه الورقة')]);
 }
 export async function restoreWorkbook({sheets}){
  const b=sheets[backupName];if(!b)return null;const rows=b.slice(3).filter(r=>r?.[0]);const m=new Map(rows);
- if(!['ledge-full-v1','ledge-full-v2'].includes(m.get('schema')))throw Error('إصدار نسخة Excel الكاملة غير مدعوم');
+ if(!['ledge-full-v1','ledge-full-v2','ledge-full-v3'].includes(m.get('schema')))throw Error('إصدار نسخة Excel الكاملة غير مدعوم');
  const parts=rows.filter(r=>String(r[0]).startsWith('part '));if(parts.some((r,i)=>r[0]!=='part '+(i+1)))throw Error('أجزاء نسخة Excel غير كاملة');
  const raw=parts.map(r=>r[1]).join('');if(await digest(raw)!==m.get('sha256'))throw Error('نسخة Excel الكاملة تالفة أو معدلة');
- const db=assertState(JSON.parse(raw));const expected=reportSheets(db,m.get('asOf'),m.get('from'),{legacy:m.get('schema')==='ledge-full-v1'});
+ const db=assertState(JSON.parse(raw));const expected=reportSheets(db,m.get('asOf'),m.get('from'),{legacy:m.get('schema')==='ledge-full-v1',customerSales:m.get('schema')==='ledge-full-v3'});
  const actual=await digest(JSON.stringify(expected.map(s=>[s.name,normalized(sheets[s.name])])));
  if(actual!==m.get('sheetsSha256')||await fingerprint(expected)!==actual)throw Error('تم تعديل أوراق نسخة Excel الكاملة. استخدم قالب التحديث الأصلي أو نسخة كاملة غير معدلة.');
  return db;

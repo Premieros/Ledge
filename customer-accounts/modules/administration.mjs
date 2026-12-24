@@ -50,7 +50,7 @@ const plus=(a,b)=>safeInt(a+b);
 // Close snapshots omit contact details and freeform notes. The transition
 // guard also compares the complete historical document (including notes),
 // transiently, and prevents even a non-financial edit to a closed invoice.
-const documentFields=['id','customerId','customerName','date','due','status','taxRate','subtotal','discount','net','tax','total','amount','invoiceId','method','number','bank','representativeId','representativeName','reference','debit','credit','allocations','unapplied'];
+const documentFields=['id','customerId','customerName','customerType','date','due','status','taxRate','subtotal','discount','net','tax','total','amount','invoiceId','method','number','bank','representativeId','representativeName','reference','debit','credit','allocations','unapplied'];
 const lineFields=['id','lineId','productId','name','qty','price','discountRate','gross','discount','net','tax','total','amount'];
 const cleanDocument=r=>{
  const out=pick(r,documentFields);

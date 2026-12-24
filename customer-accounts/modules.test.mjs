@@ -67,10 +67,10 @@ test('same-key storage upgrade fences the prior schema-1 writer and preserves fi
  closePeriod(db,{id:'CL',through:'2026-12-03',actor:{id:'owner',role:'owner'},operationId:'OP'},{now:()=> '2026-12-23T12:00:00.000Z'});
  f.storage.setItem(repo.key,JSON.stringify(db));const original=structuredClone(db);
  await repo.upgrade();const raw=f.storage.getItem(repo.key);
- assert.equal(JSON.parse(raw).schema,2);assert.deepEqual(repo.read(),original);assert.equal(customerBalance(repo.read(),'C'),8000);
+ assert.equal(JSON.parse(raw).schema,3);assert.deepEqual(repo.read(),original);assert.equal(customerBalance(repo.read(),'C'),8000);
  // The previous workspace e0e09657 read + assertState rejects every non-1 schema
  // before its same-key lock allows a write. Reproduce this exact guard.
- const previousWrite=()=>f.locks.request(repo.key,async()=>{const live=JSON.parse(f.storage.getItem(repo.key));if(live?.schema!==1)throw Error('صيغة النسخة غير مدعومة');live.administration=null;f.storage.setItem(repo.key,JSON.stringify(live))});
+ const previousWrite=()=>f.locks.request(repo.key,async()=>{const live=JSON.parse(f.storage.getItem(repo.key));if(![1,2].includes(live?.schema))throw Error('صيغة النسخة غير مدعومة');live.administration=null;f.storage.setItem(repo.key,JSON.stringify(live))});
  await assert.rejects(previousWrite(),/صيغة النسخة غير مدعومة/);
  assert.equal(f.storage.getItem(repo.key),raw);
  await assert.rejects(repo.transact(db.revision,d=>addReceipt(d,{id:'R2',invoiceId:'I',date:'2026-12-03',amount:100,method:'نقدي'})),/مغلقة/);
@@ -82,7 +82,7 @@ test('static asset deployment preserves exact allowlist and Worker-first securit
  try{
   execFileSync(process.execPath,['customer-accounts/build-static-worker.mjs',dir]);
   const manifest=JSON.parse(readFileSync(join(dir,'manifest.json'),'utf8'));
-  assert.equal(Object.keys(manifest).length,23);assert.ok(manifest['/modules/administration.mjs']);assert.ok(!manifest['/modules/administration.test.mjs']);
+  assert.equal(Object.keys(manifest).length,24);assert.ok(manifest['/modules/administration.mjs']);assert.ok(!manifest['/modules/administration.test.mjs']);
   const {default:worker}=await import(pathToFileURL(join(dir,'worker.mjs')).href);
   const env={ASSETS:{fetch:async req=>new Response(readFileSync(join(dir,'assets',new URL(req.url).pathname.slice(1))))}};
   for(const path of ['/','/app.mjs','/modules/local-store.mjs','/fonts/cairo-arabic.woff2']){

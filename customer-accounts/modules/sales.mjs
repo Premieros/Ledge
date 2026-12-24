@@ -1,3 +1,4 @@
+import {representativeSnapshot} from './customer-sales.mjs';
 import {text,customer,invoice,date,num,cents,unique,fail} from './core.mjs';
 export const invoiceTotals=(lines,taxRate=0)=>{
  taxRate=Number(taxRate);if(!Number.isFinite(taxRate)||taxRate<0||taxRate>100)fail('نسبة الضريبة غير صحيحة');
@@ -19,8 +20,8 @@ export function saveInvoice(db,input,{edit=false}={}){
  if(!input.lines?.length)fail('أضف بنداً واحداً على الأقل');
  const rows=input.lines.map((l,i)=>{let p=db.products.find(x=>x.id===l.productId);if(!p||!p.active)fail('الصنف غير متاح');return {...l,id:String(i+1),name:p.name,productId:p.id}});
  const t=invoiceTotals(rows,input.taxRate);if(t.total<=0)fail('إجمالي الفاتورة يجب أن يكون أكبر من صفر');
- const row={id,customerId:c.id,customerName:c.name,date:issued,due,notes:String(input.notes||''),status:'posted',...t};
- if(old){db.versions.push({action:'تعديل',at:new Date().toISOString(),document:structuredClone(old)});Object.assign(old,row);}else db.invoices.push(row);
+ const row={id,customerId:c.id,customerName:c.name,date:issued,due,notes:String(input.notes||''),status:'posted',...representativeSnapshot(c,input,old),...t};
+ if(old){db.versions.push({action:'تعديل',at:new Date().toISOString(),document:structuredClone(old)});for(const k of ['customerType','representativeId','representativeName'])delete old[k];Object.assign(old,row);}else db.invoices.push(row);
  return row;
 }
 export function voidInvoice(db,id){

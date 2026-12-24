@@ -1,0 +1,33 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {empty,saveCustomer,saveProduct,saveInvoice,addReturn,assertState} from '../model.mjs';
+import {customerItemSales} from './customer-sales.mjs';
+import {reportSheets} from '../excel.mjs';
+const initial=()=>{
+ const db=empty();
+ saveCustomer(db,{id:'B',name:'Branch',customerType:'branch',representatives:[{id:'R1',name:'Rep one'},{id:'R2',name:'Rep two'}]});
+ saveCustomer(db,{id:'D',name:'Direct',customerType:'direct',representatives:[]});
+ saveCustomer(db,{id:'L',name:'Legacy'});
+ saveProduct(db,{id:'P',name:'Product',price:250});
+ return db;
+};
+const post=(db,id,c,rep,date='2026-11-30')=>saveInvoice(db,{id,customerId:c,representativeId:rep,date,due:date,taxRate:0,lines:[{productId:'P',qty:2,price:250}]});
+test('branch invoice requires a representative belonging to that customer; legacy and direct remain usable',()=>{
+ const db=initial();assert.throws(()=>post(db,'X','B',''),/مندوب/);assert.throws(()=>post(db,'X','B','foreign'),/مندوب/);assert.throws(()=>post(db,'X','D','R1'),/مندوب/);
+ assert.equal(post(db,'I','B','R1').representativeName,'Rep one');assert.equal(post(db,'D1','D','').customerType,'direct');assert.equal(post(db,'L1','L','').customerType,undefined);assertState(db);
+});
+test('same item daily/monthly by customer and rep, returns on actual day, master edits preserve historical attribution',()=>{
+ const db=initial();post(db,'I','B','R1');post(db,'I2','B','R2','2026-12-01');post(db,'D1','D','','2026-12-01');
+ addReturn(db,{id:'RT',invoiceId:'I',date:'2026-12-01',lines:[{lineId:'1',qty:1}]});
+ saveCustomer(db,{...db.customers[0],name:'Renamed',representatives:[{id:'R1',name:'Renamed rep'}]});
+ const r=customerItemSales(db,{from:'2026-11-01',to:'2026-12-31',grain:'month'});
+ assert.deepEqual(r.totals,{sales:1500,returns:250,netSales:1250});
+ const back=r.rows.find(x=>x.period==='2026-12'&&x.representativeId==='R1');assert.equal(back.netQuantity,-1);assert.equal(back.netSales,-250);assert.equal(back.representativeName,'Rep one');assert.equal(back.customerName,'Branch');
+ const day=customerItemSales(db,{from:'2026-12-01',to:'2026-12-01',customerId:'B',productId:'P',representativeId:'R2'});
+ assert.equal(day.rows.length,1);assert.equal(day.totals.netSales,500);
+ assertState(db);const sheets=reportSheets(db,'2026-12-31','2026-11-01');assert.ok(sheets.some(s=>s.name==='مبيعات أصناف العملاء شهري'&&s.rows.length===4));
+});
+test('old workbook updates cannot erase a typed profile, replica IDs need not be global',()=>{
+ const db=initial();const old=db.customers[0];saveCustomer(db,{id:'B',name:'New name',start:old.start,opening:old.opening});assert.equal(old.customerType,'branch');assert.equal(old.representatives.length,2);
+ assert.throws(()=>saveCustomer(db,{...old,representatives:[{id:'R',name:'One'},{id:'R',name:'Two'}]}),/مكرر/);
+});
