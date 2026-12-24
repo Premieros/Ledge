@@ -56,6 +56,12 @@ export function customerItemSales(db,{from='0001-01-01',to=today(),grain='day',c
  for(const i of invoices.values())for(const l of i.lines)record(i,l,i.date,l.total,false);
  for(const r of db.returns){const i=invoices.get(r.invoiceId);if(!i||i.customerId!==r.customerId)fail('مرتجع غير مطابق');for(const l of r.lines)record(i,l,r.date,l.amount,true)}
  const rows=[...map.values()].sort((a,b)=>a.period.localeCompare(b.period)||a.customerId.localeCompare(b.customerId)||a.representativeId.localeCompare(b.representativeId)||a.productId.localeCompare(b.productId)).map(g=>({...g,customerNames:[...g.customerNames],representativeNames:[...g.representativeNames],productNames:[...g.productNames],customerName:[...g.customerNames].join(' / '),representativeName:[...g.representativeNames].filter(Boolean).join(' / '),productName:[...g.productNames].join(' / '),soldQuantity:g.soldUnits/10000,returnedQuantity:g.returnedUnits/10000,netQuantity:(g.soldUnits-g.returnedUnits)/10000,netSales:g.sales-g.returns}));
- let totals={sales:0,returns:0,netSales:0};for(const g of rows){totals.sales=add(totals.sales,g.sales);totals.returns=add(totals.returns,g.returns);totals.netSales=add(totals.netSales,g.netSales)}
- return {rows,totals,from,to,grain};
+ return {rows,totals:summarizeItemSalesRows(rows),from,to,grain};
+}
+
+// Aggregate exact cents over the final selected rows, never just the visible page.
+export function summarizeItemSalesRows(rows){
+ const total={sales:0,returns:0,netSales:0};
+ for(const r of rows){total.sales=add(total.sales,r.sales);total.returns=add(total.returns,r.returns)}
+ total.netSales=add(total.sales,-total.returns);return total;
 }

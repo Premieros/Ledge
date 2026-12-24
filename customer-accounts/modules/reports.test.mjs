@@ -93,3 +93,11 @@ test('multi-invoice receipt counted once, advance application is not cash, rever
  assert.equal(reverse.summary.receiptReversals,300);assert.equal(reverse.summary.netCollections,-300);
  assert.equal(salesCollectionsReport(db,{from:'2026-12-01',to:'2026-12-13'}).summary.netCollections,summary(db,'2026-12-01','2026-12-13').collections);
 });
+
+test('money in selected groups reconciles independently of overlapping invoice counts',async()=>{
+ const {summarizeSalesCollectionGroups}=await import('./reports.mjs');
+ const groups=[{invoiceCount:1,sales:10000,returns:2500,netCollections:0},{invoiceCount:1,sales:20000,returns:0,netCollections:0},{invoiceCount:0,sales:0,returns:0,netCollections:5000}];
+ assert.deepEqual(summarizeSalesCollectionGroups(groups),{sales:30000,returns:2500,netSales:27500,netCollections:5000});
+ assert.deepEqual(summarizeSalesCollectionGroups(groups.slice(0,1)),{sales:10000,returns:2500,netSales:7500,netCollections:0});
+ assert.deepEqual(summarizeSalesCollectionGroups([]),{sales:0,returns:0,netSales:0,netCollections:0});
+});

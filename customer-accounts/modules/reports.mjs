@@ -132,3 +132,11 @@ export function salesCollectionsReport(db,{from='0001-01-01',to=today()}={}){
  return {from,to,summary:accumulate(rows),byCustomer:grouped(rows,'customer'),byItem:grouped(rows,'item'),byDate:grouped(rows,'day'),byRepresentative:grouped(rows,'representative'),rows,
   definitions:{sales:'إجمالي الفواتير المرحلة شامل الضريبة بعد الخصم، دون الملغاة',netSales:'المبيعات مطروحاً منها المرتجعات بتاريخ المرتجع',collections:'التحصيلات النقدية/البطاقات/التحويلات + الشيكات المحصلة - ارتداد الشيك المحصل - عكس القبض. تخصيص المقدم لا يعد قبضاً جديداً',chequeFace:'استلام الورقة أو إلغاء/ارتداد ورقة غير محصلة لا يدخل في التحصيل',itemCollections:'غير موزعة على صنف؛ لا توجد مخصصات قبض لكل بند',representative:'مندوب الفاتورة المسجل، وليس بالضرورة منفذ التحصيل؛ المندوب المفقود يظهر بوضوح',period:'تواريخ الحركات الفعلية في الفترة شاملة البداية والنهاية؛ الفواتير الحالية المرحلة فقط، وليس إعادة بناء نسخة تاريخية',excluded:'الأرصدة الافتتاحية والتسويات ليست مبيعات أو تحصيلات'}};
 }
+
+// Each movement belongs to one group in the selected dimension. Only money
+// is additive across groups; invoice counts are deliberately not summed.
+export function summarizeSalesCollectionGroups(groups){
+ const total={sales:0,returns:0,netSales:0,netCollections:0};
+ for(const g of groups){total.sales=plus(total.sales,g.sales);total.returns=plus(total.returns,g.returns);total.netCollections=plus(total.netCollections,g.netCollections)}
+ total.netSales=plus(total.sales,-total.returns);return total;
+}

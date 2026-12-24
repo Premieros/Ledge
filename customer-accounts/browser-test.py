@@ -457,6 +457,64 @@ def verify_customer_item_sales(browser,url,engine):
     assert not errors, (engine,errors)
     context.close()
 
+def verify_filtered_report_totals(browser,url,tmp,engine):
+    # Synthetic storage only. Create exact 100/200 EGP lines, a later 25
+    # EGP return and 21 more lines to cross the 20-row page boundary.
+    context=browser.new_context(viewport={'width':1440,'height':900},accept_downloads=True)
+    page=context.new_page();errors=[];page.on('pageerror',lambda e:errors.append(str(e)))
+    page.goto(url)
+    page.evaluate("""async()=>{const m=await import('/model.mjs'),d=m.empty();
+      m.saveCustomer(d,{id:'FBR',name:'Filter branch',customerType:'branch',representatives:[{id:'REPX',name:'Rep filter'}]});
+      m.saveProduct(d,{id:'FOCUS-A',name:'Filter Alpha',price:2500});
+      m.saveProduct(d,{id:'FOCUS-B',name:'Filter Beta',price:20000});
+      const lines=[{productId:'FOCUS-A',qty:4,price:2500},{productId:'FOCUS-B',qty:1,price:20000}];
+      for(let n=0;n<21;n++){const id='PAGE-'+String(n).padStart(2,'0');m.saveProduct(d,{id,name:id,price:100});lines.push({productId:id,qty:1,price:100})}
+      const inv=m.saveInvoice(d,{id:'FILTER-INV',customerId:'FBR',representativeId:'REPX',date:'2026-12-01',due:'2026-12-01',taxRate:0,lines});
+      m.addReturn(d,{id:'FILTER-RETURN',invoiceId:inv.id,date:'2026-12-02',lines:[{lineId:inv.lines[0].id,qty:1}]});
+      m.addReceipt(d,{id:'FILTER-RECEIPT',invoiceId:inv.id,customerId:'FBR',date:'2026-12-02',amount:5000,method:'نقدي'});
+      m.assertState(d);localStorage.setItem('ledge-customer-accounts-v1',JSON.stringify({...d,schema:3}));}""")
+    page.reload()
+    def set_range():
+        page.locator('#from').fill('2026-12-01')
+        page.locator('#to').fill('2026-12-31')
+    def cards(*values):
+        assert page.locator('#main .card strong').all_text_contents()==[f'{v:,.2f} ج.م' for v in values],(engine,page.locator('#main .card strong').all_text_contents(),values)
+    def verify_outputs(values,detail_count,tag):
+        with page.expect_download() as download:page.locator('#main [data-action=export-page]').click()
+        path=Path(tmp)/f'filtered-{engine}-{tag}.xlsx';download.value.save_as(path)
+        workbook=load_workbook(path,read_only=True,data_only=True)
+        assert [row[1] for row in list(workbook['المؤشرات'].values)[3:3+len(values)]]==list(values)
+        sheet=workbook[workbook.sheetnames[1]]
+        assert len(list(sheet.values)[3:])==detail_count
+        workbook.close()
+        page.locator('#main [data-action=print-page]').click()
+        cards_print=page.locator('dialog .report-print table').nth(0)
+        assert cards_print.locator('tbody tr td:nth-child(2)').all_text_contents()==[str(v) for v in values]
+        expect(page.locator('dialog .report-print table').nth(1).locator('tbody tr')).to_have_count(detail_count)
+        page.locator('dialog [data-action=close-dialog]').last.click()
+    page.goto(url+'#customer-item-sales');set_range()
+    cards(321,25,296)
+    expect(page.locator('#main tbody tr')).to_have_count(20)
+    page.locator('[data-action=next]').click();cards(321,25,296)
+    expect(page.locator('#main tbody tr')).to_have_count(4)
+    page.locator('#search').fill('FOCUS-A');cards(100,25,75)
+    expect(page.locator('#main tbody tr')).to_have_count(2)
+    verify_outputs([100,25,75],2,'daily-search')
+    page.locator('[data-item-sales-filter=grain]').select_option('month')
+    cards(100,25,75);verify_outputs([100,25,75],1,'monthly-search')
+    page.locator('#search').fill('FOCUS-')
+    page.get_by_role('button',name='فلتر الصنف',exact=True).click()
+    page.locator('#filter-all').uncheck()
+    page.locator('.filter-option').filter(has_text='Filter Beta').locator('input').check()
+    page.get_by_role('button',name='تطبيق',exact=True).click()
+    cards(200,0,200);verify_outputs([200,0,200],1,'column-filter')
+    page.locator('#search').fill('no-match');cards(0,0,0);verify_outputs([0,0,0],0,'empty')
+    page.goto(url+'#reports')
+    page.locator('#report-dimension').select_option('byItem');cards(321,25,296,50)
+    page.locator('#search').fill('FOCUS-A');cards(100,25,75,0);verify_outputs([100,25,75,0],1,'general-report')
+    assert not errors,(engine,errors)
+    context.close();print(f'{engine}: report cards, filtered Excel, print, returns, paging and unallocated collection reconciled')
+
 def main():
     class Handler(SimpleHTTPRequestHandler):
         def __init__(self,*a,**kw):super().__init__(*a,directory=str(Path(__file__).resolve().parent),**kw)
@@ -612,6 +670,7 @@ def main():
         verify_legacy_workbook(b,url,db,tmp)
         verify_same_origin_upgrade(b,url,db,'chromium')
         verify_customer_item_sales(b,url,'chromium')
+        verify_filtered_report_totals(b,url,tmp,'chromium')
         webkit=p.webkit.launch()
         verify_mobile_scroll(webkit,url,db,'webkit')
         verify_action_feedback(webkit,url,'webkit')
@@ -620,6 +679,7 @@ def main():
         verify_credit_admin(webkit,url,db,tmp,'webkit')
         verify_same_origin_upgrade(webkit,url,db,'webkit')
         verify_customer_item_sales(webkit,url,'webkit')
+        verify_filtered_report_totals(webkit,url,tmp,'webkit')
         webkit.close()
         b.close()
     server.shutdown()

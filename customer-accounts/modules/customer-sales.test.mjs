@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {empty,saveCustomer,saveProduct,saveInvoice,addReturn,assertState} from '../model.mjs';
-import {customerItemSales} from './customer-sales.mjs';
+import {customerItemSales,summarizeItemSalesRows} from './customer-sales.mjs';
 import {reportSheets} from '../excel.mjs';
 const initial=()=>{
  const db=empty();
@@ -45,4 +45,15 @@ test('same representative code stays branch-scoped, renamed products and custome
  const {salesCollectionsReport}=await import('./reports.mjs');
  const reps=salesCollectionsReport(db,{from:'2026-12-01',to:'2026-12-31'}).byRepresentative;
  assert.equal(reps.length,2);assert.deepEqual(reps.map(r=>r.sales).sort((a,b)=>a-b),[500,1000]);
+});
+
+test('filtered report monetary summaries include later returns only for selected rows and zero on no matches',()=>{
+ const db=initial();saveProduct(db,{id:'Q',name:'Other item',price:20000});
+ const inv=saveInvoice(db,{id:'F',customerId:'B',representativeId:'R1',date:'2026-12-01',due:'2026-12-01',taxRate:0,lines:[{productId:'P',qty:40,price:250},{productId:'Q',qty:1,price:20000}]});
+ addReturn(db,{id:'RET',invoiceId:inv.id,date:'2026-12-02',lines:[{lineId:inv.lines[0].id,qty:10}]});
+ const report=customerItemSales(db,{from:'2026-12-01',to:'2026-12-31'});
+ assert.deepEqual(report.totals,{sales:30000,returns:2500,netSales:27500});
+ assert.deepEqual(summarizeItemSalesRows(report.rows.filter(r=>r.productId==='P')),{sales:10000,returns:2500,netSales:7500});
+ assert.deepEqual(summarizeItemSalesRows([]),{sales:0,returns:0,netSales:0});
+ assert.throws(()=>summarizeItemSalesRows([{sales:Number.MAX_SAFE_INTEGER,returns:0},{sales:1,returns:0}]),/النطاق/);
 });
