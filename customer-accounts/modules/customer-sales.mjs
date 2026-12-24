@@ -45,17 +45,17 @@ export function customerItemSales(db,{from='0001-01-01',to=today(),grain='day',c
  const map=new Map(),invoices=new Map(db.invoices.filter(i=>i.status==='posted').map(i=>[i.id,i]));
  const record=(i,l,at,amount,returned)=>{
   date(at);if(at<from||at>to)return;
-  const type=i.customerType||'unknown',rep=clean(i.representativeId);
+  const type=i.customerType||'unknown',rep=clean(i.representativeId),legacyRepKey=rep?'':clean(i.representativeName);
   if(customerId&&customerId!==i.customerId||representativeId&&rep!==representativeId||productId&&productId!==l.productId||customerType&&type!==customerType)return;
-  const period=grain==='day'?at:at.slice(0,7),key=JSON.stringify([period,i.customerId,type,rep,clean(i.representativeName),l.productId,clean(l.name),clean(i.customerName)]);
-  if(!map.has(key))map.set(key,{period,customerId:i.customerId,customerName:i.customerName||i.customerId,customerType:type,representativeId:rep,representativeName:i.representativeName||'',productId:l.productId,productName:l.name||l.productId,sales:0,returns:0,soldUnits:0,returnedUnits:0});
-  const g=map.get(key),units=Math.round(Number(l.qty)*10000);
+  const period=grain==='day'?at:at.slice(0,7),key=JSON.stringify([period,i.customerId,type,rep,legacyRepKey,l.productId]);
+  if(!map.has(key))map.set(key,{period,customerId:i.customerId,customerName:i.customerName||i.customerId,customerType:type,representativeId:rep,representativeName:i.representativeName||'',productId:l.productId,productName:l.name||l.productId,customerNames:new Set(),representativeNames:new Set(),productNames:new Set(),sales:0,returns:0,soldUnits:0,returnedUnits:0});
+  const g=map.get(key);g.customerNames.add(i.customerName||i.customerId);g.representativeNames.add(i.representativeName||rep||'');g.productNames.add(l.name||l.productId);const units=Math.round(Number(l.qty)*10000);
   if(!Number.isSafeInteger(units)||units<=0||!Number.isSafeInteger(amount)||amount<0)fail('بند تقرير غير صالح');
   if(returned){g.returns=add(g.returns,amount);g.returnedUnits=add(g.returnedUnits,units)}else{g.sales=add(g.sales,amount);g.soldUnits=add(g.soldUnits,units)}
  };
  for(const i of invoices.values())for(const l of i.lines)record(i,l,i.date,l.total,false);
  for(const r of db.returns){const i=invoices.get(r.invoiceId);if(!i||i.customerId!==r.customerId)fail('مرتجع غير مطابق');for(const l of r.lines)record(i,l,r.date,l.amount,true)}
- const rows=[...map.values()].sort((a,b)=>a.period.localeCompare(b.period)||a.customerId.localeCompare(b.customerId)||a.representativeId.localeCompare(b.representativeId)||a.productId.localeCompare(b.productId)).map(g=>({...g,soldQuantity:g.soldUnits/10000,returnedQuantity:g.returnedUnits/10000,netQuantity:(g.soldUnits-g.returnedUnits)/10000,netSales:g.sales-g.returns}));
+ const rows=[...map.values()].sort((a,b)=>a.period.localeCompare(b.period)||a.customerId.localeCompare(b.customerId)||a.representativeId.localeCompare(b.representativeId)||a.productId.localeCompare(b.productId)).map(g=>({...g,customerNames:[...g.customerNames],representativeNames:[...g.representativeNames],productNames:[...g.productNames],customerName:[...g.customerNames].join(' / '),representativeName:[...g.representativeNames].filter(Boolean).join(' / '),productName:[...g.productNames].join(' / '),soldQuantity:g.soldUnits/10000,returnedQuantity:g.returnedUnits/10000,netQuantity:(g.soldUnits-g.returnedUnits)/10000,netSales:g.sales-g.returns}));
  let totals={sales:0,returns:0,netSales:0};for(const g of rows){totals.sales=add(totals.sales,g.sales);totals.returns=add(totals.returns,g.returns);totals.netSales=add(totals.netSales,g.netSales)}
  return {rows,totals,from,to,grain};
 }

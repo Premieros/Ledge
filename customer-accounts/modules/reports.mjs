@@ -13,7 +13,7 @@ const quantity=(value,what)=>{if(!Number.isFinite(value)||value<=0)throw Error('
 const plus=(a,b)=>{const v=a+b;if(!Number.isSafeInteger(v))throw Error('إجمالي التقرير يتجاوز النطاق المالي الآمن');return v};
 const explicitRepresentative=row=>{
  const id=clean(row.representativeId),name=clean(row.representativeName);
- return id||name?{key:id?'id:'+id:'name:'+name,id:id||null,name:name||id}:null;
+ return id||name?{key:id?(row.customerType==='branch'?'branch:'+JSON.stringify([row.customerId,id]):'id:'+id):'name:'+name,id:id||null,name:row.customerType==='branch'&&id?(name||id)+' · '+(clean(row.customerName)||row.customerId):(name||id)}:null;
 };
 const missingRep={key:'missing',id:null,name:UNKNOWN_REP};
 const noItem={key:'unallocated',id:null,name:UNALLOCATED_ITEM};

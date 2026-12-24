@@ -31,3 +31,18 @@ test('old workbook updates cannot erase a typed profile, replica IDs need not be
  const db=initial();const old=db.customers[0];saveCustomer(db,{id:'B',name:'New name',start:old.start,opening:old.opening});assert.equal(old.customerType,'branch');assert.equal(old.representatives.length,2);
  assert.throws(()=>saveCustomer(db,{...old,representatives:[{id:'R',name:'One'},{id:'R',name:'Two'}]}),/مكرر/);
 });
+
+test('same representative code stays branch-scoped, renamed products and customers aggregate by stable IDs',async()=>{
+ const db=initial();
+ saveCustomer(db,{id:'B2',name:'Another branch',customerType:'branch',representatives:[{id:'R1',name:'Other rep'}]});
+ post(db,'I','B','R1','2026-12-01');
+ saveCustomer(db,{...db.customers[0],name:'New branch name',representatives:[{id:'R1',name:'New rep name'}]});
+ saveProduct(db,{id:'P',name:'New product name',price:250});
+ post(db,'I2','B','R1','2026-12-02');post(db,'I3','B2','R1','2026-12-02');
+ const report=customerItemSales(db,{from:'2026-12-01',to:'2026-12-31',grain:'month'});
+ assert.equal(report.rows.length,2);
+ const group=report.rows.find(r=>r.customerId==='B');assert.equal(group.sales,1000);assert.equal(group.soldQuantity,4);assert.deepEqual(group.customerNames,['Branch','New branch name']);assert.deepEqual(group.productNames,['Product','New product name']);
+ const {salesCollectionsReport}=await import('./reports.mjs');
+ const reps=salesCollectionsReport(db,{from:'2026-12-01',to:'2026-12-31'}).byRepresentative;
+ assert.equal(reps.length,2);assert.deepEqual(reps.map(r=>r.sales).sort((a,b)=>a-b),[500,1000]);
+});
