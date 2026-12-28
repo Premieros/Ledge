@@ -1,0 +1,25 @@
+name: Agent dashboard isolated check
+on:
+  push:
+    branches: [work/private-agent-dashboard]
+    paths: ['agent-dashboard/**','.github/workflows/agent-dashboard-check.yml']
+  pull_request:
+    paths: ['agent-dashboard/**','.github/workflows/agent-dashboard-check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test agent-dashboard/model.test.mjs
+      - name: Install pinned browser runner in temporary directory
+        run: |
+          npm install --prefix "$RUNNER_TEMP/dashboard-browser" --no-audit --no-fund playwright@1.51.1
+          "$RUNNER_TEMP/dashboard-browser/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Exercise isolated local page using synthetic fixture
+        run: DASHBOARD_PLAYWRIGHT_PACKAGE="$RUNNER_TEMP/dashboard-browser/package.json" node agent-dashboard/browser-smoke.mjs
