@@ -1,0 +1,10 @@
+{
+ "name":"Doughline",
+ "palette":{"canvas":"#f7f7f2","ink":"#182b28","muted":"#64736d","accent":"#146c5b","accentDark":"#0d5145","border":"#dce3dc","paper":"#ffffff","hero":"#dcebe3","productStage":"#e1ece4","selected":"#eaf4ed","focus":"#e4a65a"},
+ "type":{"family":"Inter, ui-sans-serif, -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif","mobileHero":39,"desktopHeroMax":68,"mobileProductTitle":31,"sectionTitle":21,"optionTitle":16,"body":14,"small":12},
+ "radius":{"card":18,"mobileCard":14,"button":13,"modal":24,"mobileSheet":25,"stage":22},
+ "spacing":{"mobileGutter":14,"desktopGutter":28,"cardGap":15,"mobileCardGap":10,"optionGap":8,"desktopContainer":1200,"mobileHeader":62,"desktopHeader":76,"minMainActionHeight":52},
+ "breakpoints":{"phoneMax":640,"tabletMax":900,"compactPhoneMax":370},
+ "motion":{"standardEase":[0.22,1,0.36,1],"reducedMotion":"prefers-reduced-motion: reduce"},
+ "assets":{"type":"Original generated photoreal overhead WebP","icon":"lucide-react; optional food emoji; CSS and SVG illustrative animations"}
+}
