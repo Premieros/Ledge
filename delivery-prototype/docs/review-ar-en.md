@@ -1,0 +1,12 @@
+# Independent review of #19 and localized derivative — 2027-01-01
+
+Original #19 exact head `24c2a142f63d82577574eae99e296b5ba0f6a373`. All 18 original changes are additions under delivery-prototype/. Existing Ledge main `00c212a22d13900b0eefe6d66c7c48f491776a69` untouched. #18 remains distinct.
+
+- Source inspected: all JSX, model, CSS, Vite config, tests, lockfile, and WebP assets. Verified Git object hashes for source, stylesheet, lockfile and all four original generated assets. No backend, database, API calls, real payment, personal fields or credentials. Asset photos reported as original in source PR; original reference video/screenshots are not part of repo.
+- Dependency install independently succeeded from the official npm registry with exact lockfile integrity and lifecycle scripts disabled; cached install had failed with missing Vite. Vite 6.4.6 build on original and derivative succeeded (1574 modules). 5/5 model tests passed both times.
+- Real desktop browser original #19: choose large burrata, stuffed crust, basil and cheese ×2 = 630 EGP, sample delivery +25, tip +20 = 675; receipt same, all five stages reached; actual animations visually inspected.
+- Localized derivative real desktop browser: default Arabic/Cairo RTL, Arabic cart/checkout same 675, persistent demo disclosure, receipt action, tracking and English switch preserving the same sample receipt and state; all five stages confirmed.
+- Real desktop Chrome at 390×844 CSS pixels via a local iframe embedding the exact standalone HTML: choose mushroom/L/stuffed/basil/cheese = 340 EGP, delivery +25 =365; cart, checkout, receipt and all five tracking stages passed. Actual image loading and visual mobile layout reviewed. This is **not** iPhone/Safari or a physical Android test.
+- Standalone HTML package validated with CSP blocking network, embedded images, CSS/JS/fonts/licenses. Artifact bytes 1139121, SHA-256 a51b54f96a8713d9e7f973b80e6f4627be357af0902c5843d56b242fc075e443.
+- Motion remains based on original reference observations and newly authored approximations, not recovered proprietary motion code; no copyrighted reference screenshots included. Reduced motion media queries present but OS-level preference not exercised.
+- No authentication, merchant dashboard, server, storage, actual orders/payments, true dispatch, installable PWA manifest or production compatibility guarantee. Draft review only — no merge, deployment or migration.
